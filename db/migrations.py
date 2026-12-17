@@ -12,7 +12,6 @@ import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
 
-
 MigrationCallback = Callable[[sqlite3.Connection], None]
 
 

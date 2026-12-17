@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,7 +19,7 @@ class RouteSpec:
 
 
 def create_blueprint(
-    name: str, specs: tuple[RouteSpec, ...], handlers: dict[str, Any]
+    name: str, specs: tuple[RouteSpec, ...], handlers: Mapping[str, Any]
 ) -> Blueprint:
     blueprint = Blueprint(name, __name__)
     for spec in specs:

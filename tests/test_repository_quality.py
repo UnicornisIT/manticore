@@ -11,7 +11,24 @@ class RepositoryQualityTests(unittest.TestCase):
         metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
         self.assertEqual(metadata["tool"]["ruff"]["target-version"], "py311")
-        self.assertEqual(metadata["tool"]["mypy"]["python_version"], "3.11")
+        lint = metadata["tool"]["ruff"]["lint"]
+        self.assertTrue(
+            {"E9", "F63", "F7", "F82", "F401", "B", "I", "UP"}.issubset(set(lint["select"]))
+        )
+        app_ignores = set(lint["per-file-ignores"]["app.py"])
+        self.assertTrue({"E9", "F", "F63", "F7", "F82"}.isdisjoint(app_ignores))
+
+        mypy_config = metadata["tool"]["mypy"]
+        self.assertEqual(mypy_config["python_version"], "3.11")
+        self.assertTrue(mypy_config["check_untyped_defs"])
+        self.assertTrue(mypy_config["disallow_untyped_defs"])
+
+    def test_static_favicon_png_is_compact_and_valid(self):
+        favicon = ROOT / "static" / "images" / "manticore-head.png"
+        data = favicon.read_bytes()
+
+        self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertLessEqual(len(data), 100 * 1024)
 
     def test_ci_runs_tests_lint_and_types(self):
         workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")

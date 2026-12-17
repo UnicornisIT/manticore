@@ -1,17 +1,20 @@
 """Contingent document adapters and pure reconciliation; no database access."""
 
+from __future__ import annotations
+
 import re
-from collections import Counter, defaultdict
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from io import BytesIO
+from typing import Any
 from zipfile import ZipFile
 
 from docx import Document
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 
-
-SPECIALTIES = {
+SPECIALTIES: dict[str, str] = {
     "ЛЕЧЕБНОЕ ДЕЛО": "ЛД",
     "АКУШЕРСКОЕ ДЕЛО": "АД",
     "СЕСТРИНСКОЕ ДЕЛО": "СД",
@@ -21,7 +24,7 @@ SPECIALTIES = {
     "ФАРМАЦИЯ": "ФМ",
     "ЛАБОРАТОРНАЯ ДИАГНОСТИКА": "ЛАБД",
 }
-LABELS = {
+LABELS: dict[str, str] = {
     "MATCHED": "Совпадает",
     "WRONG_GROUP": "Другая группа в Manticore",
     "NOT_FOUND": "Не найден в Manticore",
@@ -36,19 +39,19 @@ LABELS = {
 }
 
 
-def clean(value):
+def clean(value: Any) -> str:
     return " ".join(str(value or "").split())
 
 
-def normalize_name(value):
+def normalize_name(value: Any) -> str:
     return clean(value).casefold()
 
 
-def normalize_group(value):
+def normalize_group(value: Any) -> str:
     return re.sub(r"\s+", "", clean(value).upper().translate(str.maketrans("–—−", "---")))
 
 
-def group_kind(value):
+def group_kind(value: Any) -> str | None:
     name = normalize_group(value)
     if re.fullmatch(r"\d{2}[А-ЯЁ]+-(?:(?:9|11)[А-ЯЁ]*|М)(?:-\d+)?", name):
         return "modern"
@@ -57,7 +60,7 @@ def group_kind(value):
     return None
 
 
-def student_row(text, position):
+def student_row(text: str, position: str) -> dict[str, Any]:
     raw = text
     value = re.sub(r"^\s*\d+[.)]?\s+", "", raw).strip()
     note_match = re.search(r"(?i)\s+(?=(?:пр\.|приб\.|перевод\b|приказ\b|отчисл\w*\b))", value)
@@ -78,7 +81,7 @@ def student_row(text, position):
         note = value[len(name) :].strip()
     number = re.search(r"№\s*([^\s,;]+)", note)
     date = re.search(r"\b(\d{2}\.\d{2}\.\d{2}(?:\d{2})?)\b", note)
-    order_date = None
+    order_date: str | None = None
     if date:
         try:
             order_date = (
@@ -104,7 +107,7 @@ def student_row(text, position):
     )
 
 
-def parse_docx(data, filename):
+def parse_docx(data: bytes, filename: str) -> dict[str, Any]:
     """Walk body order and actual cell paragraphs, preserving Word numbering text."""
     try:
         with ZipFile(BytesIO(data)) as archive:
@@ -120,7 +123,7 @@ def parse_docx(data, filename):
         raise
     except Exception as exc:
         raise ValueError("Не удалось прочитать DOCX.") from exc
-    result = dict(
+    result: dict[str, Any] = dict(
         source_filename=filename,
         document_type="",
         academic_year=None,
@@ -129,17 +132,17 @@ def parse_docx(data, filename):
         groups=[],
         warnings=[],
     )
-    current = None
+    current: dict[str, Any] | None = None
     specialty = ""
     table_groups = False
-    all_text = []
 
-    def consume(text, position, table=False, numbered=False):
+    def consume(
+        text: str, position: str, table: bool = False, numbered: bool = False
+    ) -> None:
         nonlocal current, specialty, table_groups
         value = clean(text)
         if not value:
             return
-        all_text.append(value)
         if value.upper() in SPECIALTIES:
             specialty = value.upper()
             if specialty not in result["specialties"]:
@@ -193,7 +196,7 @@ def parse_docx(data, filename):
             )
         elif element.tag.endswith("}tbl"):
             table = Table(element, doc)
-            seen = set()
+            seen: set[Any] = set()
             for ri, row in enumerate(table.rows):
                 for ci, cell in enumerate(row.cells):
                     if cell._tc in seen:
@@ -221,11 +224,17 @@ def parse_docx(data, filename):
     return result
 
 
-def map_groups(document, groups, overrides=None):
+def map_groups(
+    document: Mapping[str, Any],
+    groups: Sequence[Mapping[str, Any]],
+    overrides: Mapping[str, str] | None = None,
+) -> list[dict[str, Any]]:
     overrides = overrides or {}
-    mapped = []
+    mapped: list[dict[str, Any]] = []
     for source in document["groups"]:
-        item = dict(source, target="", mapping_status="GROUP_MAPPING_REQUIRED", candidates=[])
+        item: dict[str, Any] = dict(
+            source, target="", mapping_status="GROUP_MAPPING_REQUIRED", candidates=[]
+        )
         if source["is_legacy"]:
             item["mapping_status"] = "LEGACY_IGNORED"
             mapped.append(item)
@@ -255,24 +264,29 @@ def map_groups(document, groups, overrides=None):
     return mapped
 
 
-def reconcile(mapped, students, choices=None):
+def reconcile(
+    mapped: Sequence[Mapping[str, Any]],
+    students: Sequence[Mapping[str, Any]],
+    choices: Mapping[str, str] | None = None,
+) -> list[dict[str, Any]]:
     choices = choices or {}
-    names = defaultdict(list)
-    for student in students:
-        names[normalize_name(student["fio"])].append(student)
-    occurrences = defaultdict(list)
+    names: defaultdict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    for record in students:
+        names[normalize_name(record["fio"])].append(record)
+    occurrences: defaultdict[str, list[str]] = defaultdict(list)
     for group in mapped:
         if not group["is_legacy"]:
             for row in group["students"]:
                 occurrences[row["normalized_full_name"]].append(group["normalized_name"])
-    rows, present = [], defaultdict(set)
+    rows: list[dict[str, Any]] = []
+    present: defaultdict[str, set[str]] = defaultdict(set)
     for group in mapped:
         if group["is_legacy"]:
             continue
         for index, source in enumerate(group["students"]):
             key = f"{group['id']}:{index}"
             candidates = names[source["normalized_full_name"]] if source["valid"] else []
-            student = (
+            student: Mapping[str, Any] | None = (
                 candidates[0]
                 if len(candidates) == 1
                 else next((s for s in candidates if s["username"] == choices.get(key)), None)
@@ -314,17 +328,17 @@ def reconcile(mapped, students, choices=None):
             )
     for target in sorted({g["target"] for g in mapped if g["target"]}):
         group = next(g for g in mapped if g["target"] == target)
-        for student in students:
-            if student["group"] == target and student["username"] not in present[target]:
+        for record in students:
+            if record["group"] == target and record["username"] not in present[target]:
                 rows.append(
                     dict(
-                        id="extra:" + student["username"],
+                        id="extra:" + record["username"],
                         specialty=group["specialty"],
                         source_group=group["source_name"],
                         target_group=target,
                         current_group=target,
-                        fio=student["fio"],
-                        username=student["username"],
+                        fio=record["fio"],
+                        username=record["username"],
                         status="EXTRA_IN_MANTICORE",
                         source_note="",
                         candidates=[],

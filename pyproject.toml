@@ -27,8 +27,8 @@ dependencies = [
     "xlrd>=2.0",
     "python-dotenv>=1.0",
     "python-docx>=1.1",
-    "pypdf>=6.21.2,<7.0",
-    "dnspython>=2.6,<3.0",
+    "pypdf>=6.21.4,<7.0",
+    "dnspython>=2.9.2,<3.0",
 ]
 
 [project.urls]
@@ -72,7 +72,37 @@ extend-exclude = [
 ]
 
 [tool.ruff.lint]
-select = ["E9", "F63", "F7", "F82"]
+select = [
+    "E9",
+    "F401",
+    "F402",
+    "F403",
+    "F404",
+    "F405",
+    "F541",
+    "F63",
+    "F7",
+    "F811",
+    "F82",
+    "F841",
+    "B",
+    "I",
+    "UP",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"app.py" = ["F401", "F402", "F403", "F404", "F405", "F541", "F811", "F841", "B", "I", "UP"]
+"app_metadata.py" = ["F401", "F402", "F403", "F404", "F405", "F541", "F811", "F841", "B", "I", "UP"]
+"contingent.py" = ["F401", "F402", "F403", "F404", "F405", "F541", "F811", "F841", "B", "I", "UP"]
+"contingent_web.py" = ["F401", "F402", "F403", "F404", "F405", "F541", "F811", "F841", "B", "I", "UP"]
+"db_safety.py" = ["F401", "F402", "F403", "F404", "F405", "F541", "F811", "F841", "B", "I", "UP"]
+"desktop_releases.py" = ["F401", "F402", "F403", "F404", "F405", "F541", "F811", "F841", "B", "I", "UP"]
+"email_validation.py" = ["F401", "F402", "F403", "F404", "F405", "F541", "F811", "F841", "B", "I", "UP"]
+"sync_app_metadata.py" = ["F401", "F402", "F403", "F404", "F405", "F541", "F811", "F841", "B", "I", "UP"]
+"update_app.py" = ["F401", "F402", "F403", "F404", "F405", "F541", "F811", "F841", "B", "I", "UP"]
+"desktop/**" = ["F401", "F402", "F403", "F404", "F405", "F541", "F811", "F841", "B", "I", "UP"]
+"scripts/**" = ["F401", "F402", "F403", "F404", "F405", "F541", "F811", "F841", "B", "I", "UP"]
+"tests/**" = ["F401", "F402", "F403", "F404", "F405", "F541", "F811", "F841", "B", "I", "UP"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -84,8 +114,11 @@ python_version = "3.11"
 files = ["config.py", "db", "routes", "services"]
 ignore_missing_imports = true
 follow_imports = "skip"
-check_untyped_defs = false
-allow_untyped_defs = true
-allow_untyped_globals = true
+check_untyped_defs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
 warn_unused_configs = true
 show_error_codes = true

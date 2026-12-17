@@ -8,7 +8,6 @@ import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-
 MOODLE_PASSWORD_PLACEHOLDER = "cron"
 TRUSTED_GITHUB_REPOSITORY = "UnicornisIT/manticore"
 TRUSTED_RELEASE_API_URL = (
@@ -40,8 +39,9 @@ def env_int(
     environ: Mapping[str, str] | None = None,
 ) -> int:
     source = os.environ if environ is None else environ
+    raw = source.get(name)
     try:
-        value = int(source.get(name, default))
+        value = default if raw is None else int(raw)
     except (TypeError, ValueError):
         value = default
     if minimum is not None:

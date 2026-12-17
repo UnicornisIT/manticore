@@ -1,7 +1,13 @@
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from flask import Blueprint
+
 from ._shared import RouteSpec, create_blueprint
 
-
-ROUTES = (
+ROUTES: tuple[RouteSpec, ...] = (
     RouteSpec("/", "index", ("GET", "POST")),
     RouteSpec("/documentation", "documentation", provide_automatic_options=False),
     RouteSpec("/desktop_settings", "desktop_settings"),
@@ -16,5 +22,5 @@ ROUTES = (
 )
 
 
-def build(handlers):
+def build(handlers: Mapping[str, Any]) -> Blueprint:
     return create_blueprint("management", ROUTES, handlers)
