@@ -7,6 +7,22 @@
 
 Изменений пока нет.
 
+## [0.1.4] - 2026-12-17
+
+Подробности — в [заметках к выпуску](docs/releases/v0.1.4.md).
+
+### Changed
+
+- В `tests/test_frontend_keyboard.py` включено динамическое обнаружение и запуск всех наборов `tests/frontend/*.test.cjs`, включая `students_group_filter.test.cjs`.
+- В `pyproject.toml` усилены правила `ruff` и строгие настройки `mypy` для вынесенных модулей (`config.py`, `db/`, `routes/`, `services/`); все функции и модули этих пакетов полностью типизированы.
+- Оптимизирован favicon `static/images/manticore-head.png` (`192×192`, размер уменьшен с `1 633 151` до `49 360` байт).
+
+### Fixed
+
+- В `services/reconciliation.py` удалены неиспользуемый импорт `Counter` и мёртвый список `all_text`; в `services/imports.py` сохранена цепочка исключений (`from last_error`).
+- `dnspython` обновлён с `2.7.0` до `2.9.2` в production- и desktop-окружениях; устранены 2 уязвимости, найденные `pip-audit` (`CVE-2026-114605`, `CVE-2026-128089`).
+- `pypdf` обновлён с `6.21.2` до `6.21.4` в production- и desktop-окружениях; устранены 7 уязвимостей, найденных `pip-audit` (`CVE-2026-119203`–`CVE-2026-119209`).
+
 ## [0.1.3] - 2026-10-27
 
 Подробности — в [заметках к выпуску](docs/releases/v0.1.3.md).
@@ -97,7 +113,8 @@
   студента, проверка email и DNS-кэш.
 - Усилена безопасность миграций SQLite, резервного копирования и обновлений.
 
-[Unreleased]: https://github.com/UnicornisIT/manticore/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/UnicornisIT/manticore/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/UnicornisIT/manticore/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/UnicornisIT/manticore/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/UnicornisIT/manticore/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/UnicornisIT/manticore/compare/v0.1.0-alpha...v0.1.1
