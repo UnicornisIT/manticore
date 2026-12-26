@@ -1,127 +1,115 @@
 {% extends "base.html" %}
 {% from "_ui_macros.html" import disclosure_chevron %}
 
-{% block title %}Документация — manticore{% endblock %}
+{% block title %}Документация — Manticore{% endblock %}
 
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='documentation.css') }}">
 {% endblock %}
 
 {% block content %}
+{% if not session.get('user') %}
+<header class="docs-guest-header">
+    <div class="docs-guest-header-inner">
+        <a class="docs-guest-brand" href="{{ url_for('login') }}">
+            <img src="{{ url_for('static', filename='images/manticore-head.png') }}" alt="" width="28" height="28">
+            <strong>Manticore</strong>
+            <span class="docs-version-pill">v{{ app_version }}</span>
+        </a>
+        <a class="docs-guest-login" href="{{ url_for('login') }}">Войти</a>
+    </div>
+</header>
+{% endif %}
+
 <div class="docs-app" data-docs-app>
-    <aside class="docs-sidebar" aria-label="Навигация по документации">
-        <div class="docs-sidebar-top">
-            <div class="docs-eyebrow">Центр знаний</div>
-            <div class="docs-title-row">
-                <span class="docs-mark" aria-hidden="true">
-                    <svg viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6z"></path><path d="M15 3v4h4M9 11h6M9 15h6"></path></svg>
-                </span>
-                <div>
-                    <strong>Документация</strong>
-                    <span>manticore v{{ app_version }}</span>
-                </div>
-            </div>
-            <label class="docs-search">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
-                <span class="sr-only">Поиск по документации</span>
-                <input class="docs-search-input" type="search" placeholder="Найти в документации" autocomplete="off" data-docs-search>
-            </label>
-            <p class="docs-search-status" data-docs-search-status aria-live="polite"></p>
-            {% if session.get('user') %}
-                <a class="docs-session-link" href="{{ url_for('index') }}">Вернуться в Manticore</a>
-            {% else %}
-                <a class="docs-session-link" href="{{ url_for('login') }}">Войти</a>
-            {% endif %}
-        </div>
-
-        <nav class="docs-nav" data-docs-nav>
-            <div class="docs-nav-group">
-                <span class="docs-nav-caption">Начало работы</span>
-                <a href="#overview" class="active"><span>Обзор системы</span></a>
-                <a href="#interface"><span>Интерфейс приложения</span></a>
-                <a href="#quick-start"><span>Быстрый старт</span></a>
-                <a href="#roles"><span>Роли и доступ</span></a>
-            </div>
-            <div class="docs-nav-group">
-                <span class="docs-nav-caption">Рабочий процесс</span>
-                <a href="#campaigns"><span>Приёмные кампании</span></a>
-                <a href="#applicants"><span>Абитуриенты</span></a>
-                <a href="#enrollment"><span>Зачисление</span></a>
-                <a href="#students"><span>Студенты и группы</span></a>
-            </div>
-            <div class="docs-nav-group">
-                <span class="docs-nav-caption">Контроль</span>
-                <a href="#quality"><span>Проверка данных</span></a>
-                <a href="#conflicts"><span>Дубли и конфликты</span></a>
-                <a href="#search"><span>Глобальный поиск</span></a>
-            </div>
-            <div class="docs-nav-group">
-                <span class="docs-nav-caption">Управление</span>
-                <a href="#admin"><span>Панель администратора</span></a>
-                <a href="#files"><span>Форматы файлов</span></a>
-                <a href="#safety"><span>Безопасная работа</span></a>
-                <a href="#faq"><span>Частые вопросы</span></a>
-            </div>
-        </nav>
-
-        <div class="docs-sidebar-note">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z"></path><path d="M12 16v-4M12 8h.01"></path></svg>
-            <p><strong>Важно</strong><span>Доступные действия зависят от вашей роли и активной кампании.</span></p>
-        </div>
-    </aside>
-
     <main class="docs-content" id="docs-content">
         <div class="docs-mobile-bar">
             <button type="button" class="docs-menu-button" data-docs-menu aria-expanded="false">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
-                Разделы
+                Содержание
             </button>
             {% if session.get('user') %}
-                <a class="docs-mobile-session-link" href="{{ url_for('index') }}">В Manticore</a>
+                <a class="docs-mobile-session-link" href="{{ url_for('index') }}">Вернуться в Manticore</a>
             {% else %}
                 <a class="docs-mobile-session-link" href="{{ url_for('login') }}">Войти</a>
             {% endif %}
         </div>
 
         <article class="docs-article">
-            <section id="overview" class="docs-section docs-hero" data-docs-section data-search-terms="назначение возможности система обзор">
-                <div class="docs-hero-copy">
-                    <span class="docs-pill"><i></i> Руководство пользователя</span>
-                    <h1>Как работает <span>manticore</span></h1>
-                    <p class="docs-lead">Единое рабочее пространство для приёмной кампании: от загрузки абитуриентов и проверки данных до зачисления, формирования академических групп и выгрузки учётных записей для Moodle.</p>
-                    <div class="docs-hero-actions">
-                        <a class="docs-primary-action" href="#quick-start">Начать работу <span>→</span></a>
-                        <a class="docs-secondary-action" href="#files">Требования к файлам</a>
-                    </div>
-                    <div class="docs-hero-meta">
-                        <span><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></svg>Пошаговые сценарии</span>
-                        <span><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></svg>Актуально для v{{ app_version }}</span>
-                    </div>
+            <section id="overview" class="docs-section docs-hero" data-docs-section data-search-terms="назначение возможности система обзор руководство manticore">
+                <span class="docs-pill">Руководство пользователя · v{{ app_version }}</span>
+                <h1>Документация Manticore</h1>
+                <p class="docs-lead">Как работает Manticore: руководство по приёмной кампании — импорт абитуриентов, проверка данных, сверка приказов, управление группами и выгрузка учётных записей для Moodle.</p>
+
+                <div class="docs-hero-toolbar">
+                    <label class="docs-search">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+                        <span class="sr-only">Поиск по документации</span>
+                        <input class="docs-search-input" type="search" placeholder="Найти раздел или формат файла…" autocomplete="off" data-docs-search>
+                    </label>
+                    <a class="docs-primary-action" href="#quick-start">Быстрый старт</a>
+                    <a class="docs-secondary-action" href="#files">Форматы файлов</a>
                 </div>
-                <div class="docs-hero-visual" aria-label="Схема движения данных">
-                    <div class="hero-orbit hero-orbit-one"></div>
-                    <div class="hero-orbit hero-orbit-two"></div>
-                    <div class="hero-center">
-                        <svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"></path><path d="M8 9h8M8 13h5"></path></svg>
-                        <strong>manticore</strong>
-                        <span>приёмная кампания</span>
-                    </div>
-                    <div class="hero-node hero-node-a"><b>01</b><span>Абитуриенты</span></div>
-                    <div class="hero-node hero-node-b"><b>02</b><span>Проверка</span></div>
-                    <div class="hero-node hero-node-c"><b>03</b><span>Зачисление</span></div>
-                    <div class="hero-node hero-node-d"><b>04</b><span>Moodle</span></div>
+                <p class="docs-search-status" data-docs-search-status aria-live="polite"></p>
+
+                <div class="docs-workflow-strip" aria-label="Этапы приёмной кампании">
+                    <a class="docs-workflow-card" href="#applicants">
+                        <span class="docs-step-num">01</span>
+                        <strong>Абитуриенты</strong>
+                        <span>Импорт Excel/CSV с предпросмотром</span>
+                    </a>
+                    <span class="docs-workflow-arrow" aria-hidden="true">→</span>
+                    <a class="docs-workflow-card" href="#quality">
+                        <span class="docs-step-num">02</span>
+                        <strong>Проверка</strong>
+                        <span>Почта, оплата, дубли и конфликты</span>
+                    </a>
+                    <span class="docs-workflow-arrow" aria-hidden="true">→</span>
+                    <a class="docs-workflow-card" href="#enrollment">
+                        <span class="docs-step-num">03</span>
+                        <strong>Зачисление</strong>
+                        <span>Кандидаты и сверка с приказом</span>
+                    </a>
+                    <span class="docs-workflow-arrow" aria-hidden="true">→</span>
+                    <a class="docs-workflow-card" href="#students">
+                        <span class="docs-step-num">04</span>
+                        <strong>Moodle</strong>
+                        <span>Группы и выгрузка Excel / CSV</span>
+                    </a>
                 </div>
             </section>
 
-            <section class="docs-summary-grid" aria-label="Ключевые возможности">
-                <article><span class="summary-icon is-blue"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"></path></svg></span><div><strong>Импорт с предпросмотром</strong><p>Данные записываются только после проверки отчёта и подтверждения.</p></div></article>
-                <article><span class="summary-icon is-violet"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v5c0 5 3.4 8 8 9 4.6-1 8-4 8-9V7z"></path><path d="m9 12 2 2 4-4"></path></svg></span><div><strong>Защищённая миграция</strong><p>В студенты переходят только кандидаты, сверенные с приказом.</p></div></article>
-                <article><span class="summary-icon is-green"><svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"></path></svg></span><div><strong>Контроль качества</strong><p>Проблемы собраны в одном центре задач и сгруппированы по типам.</p></div></article>
+            <section id="quick-start" class="docs-section" data-docs-section data-search-terms="быстрый старт порядок шаги рабочий процесс путь одной приёмной кампании">
+                <div class="docs-section-heading">
+                    <h2>Путь одной приёмной кампании</h2>
+                    <p>Работа строится последовательно. Каждый этап подготавливает данные для следующего и оставляет возможность проверить результат.</p>
+                </div>
+                <div class="docs-flow">
+                    <a class="docs-flow-card" href="#campaigns">
+                        <strong>1. Настройте кампанию</strong>
+                        <p>Администратор выбирает активный год, сохраняет правила логинов и создаёт группы.</p>
+                    </a>
+                    <a class="docs-flow-card" href="#applicants">
+                        <strong>2. Загрузите абитуриентов</strong>
+                        <p>Проверьте предпросмотр, обработайте ошибки и подтвердите импорт.</p>
+                    </a>
+                    <a class="docs-flow-card" href="#enrollment">
+                        <strong>3. Подготовьте зачисление</strong>
+                        <p>Добавьте почту и оплату, сформируйте кандидатов, затем загрузите приказ.</p>
+                    </a>
+                    <a class="docs-flow-card" href="#students">
+                        <strong>4. Сформируйте студентов</strong>
+                        <p>Перенесите сверенных кандидатов в группы и выгрузите список в Excel или готовый CSV для Moodle.</p>
+                    </a>
+                </div>
+                <div class="docs-callout is-info">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z"></path><path d="M12 16v-4M12 8h.01"></path></svg>
+                    <div><strong>Главный принцип:</strong> импорт и перенос выполняются в два шага — сначала предпросмотр, затем подтверждение. До подтверждения рабочие данные не изменяются.</div>
+                </div>
             </section>
 
             <section id="interface" class="docs-section docs-interface" data-docs-section data-search-terms="интерфейс скриншоты экран панель работа с файлами мастер миграции">
                 <div class="docs-section-heading">
-                    <span class="docs-kicker">Интерфейс</span>
                     <h2>Основные рабочие экраны</h2>
                     <p>Снимки сделаны на изолированном тестовом стенде с отдельной демо-базой. Нажмите на изображение, чтобы рассмотреть экран целиком.</p>
                 </div>
@@ -132,7 +120,7 @@
                     </button>
                     <button class="docs-screen-card" type="button" data-docs-lightbox data-image="{{ url_for('static', filename='documentation/file-work-test-stand.png') }}" data-title="Работа с файлами">
                         <span class="docs-screen-image"><img src="{{ url_for('static', filename='documentation/file-work-test-stand.png') }}" alt="Работа с файлами на тестовом стенде" loading="lazy"><i>Увеличить</i></span>
-                        <span class="docs-screen-copy"><b>Работа с файлами</b><small>Импорт, обновления, приказ и загрузка студентов</small></span>
+                        <span class="docs-screen-copy"><b>Работа с файлами</b><small>Импорт, обновления, приказ, студенты и сверка контингента</small></span>
                     </button>
                     <button class="docs-screen-card" type="button" data-docs-lightbox data-image="{{ url_for('static', filename='documentation/migration-test-stand.png') }}" data-title="Мастер миграции">
                         <span class="docs-screen-image"><img src="{{ url_for('static', filename='documentation/migration-test-stand.png') }}" alt="Мастер миграции на тестовом стенде" loading="lazy"><i>Увеличить</i></span>
@@ -141,39 +129,20 @@
                 </div>
             </section>
 
-            <section id="quick-start" class="docs-section" data-docs-section data-search-terms="быстрый старт порядок шаги рабочий процесс">
-                <div class="docs-section-heading">
-                    <span class="docs-kicker">Начало работы</span>
-                    <h2>Путь одной приёмной кампании</h2>
-                    <p>Работа строится последовательно. Каждый этап подготавливает данные для следующего и оставляет возможность проверить результат.</p>
-                </div>
-                <div class="docs-flow">
-                    <article><span>1</span><div><strong>Настройте кампанию</strong><p>Администратор выбирает активный год, сохраняет правила логинов и создаёт группы.</p></div><a href="#campaigns" aria-label="Подробнее о кампаниях">→</a></article>
-                    <article><span>2</span><div><strong>Загрузите абитуриентов</strong><p>Проверьте предпросмотр, обработайте ошибки и подтвердите импорт.</p></div><a href="#applicants" aria-label="Подробнее об абитуриентах">→</a></article>
-                    <article><span>3</span><div><strong>Подготовьте зачисление</strong><p>Добавьте почту и оплату, сформируйте кандидатов, затем загрузите приказ.</p></div><a href="#enrollment" aria-label="Подробнее о зачислении">→</a></article>
-                    <article><span>4</span><div><strong>Сформируйте студентов</strong><p>Перенесите сверенных кандидатов в группы и скачайте итоговый Excel.</p></div><a href="#students" aria-label="Подробнее о студентах">→</a></article>
-                </div>
-                <div class="docs-callout is-info">
-                    <svg viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z"></path><path d="M12 16v-4M12 8h.01"></path></svg>
-                    <div><strong>Главный принцип</strong><p>Импорт и перенос выполняются в два шага: сначала предпросмотр, затем подтверждение. До подтверждения рабочие данные не изменяются.</p></div>
-                </div>
-            </section>
-
             <section id="roles" class="docs-section" data-docs-section data-search-terms="роли права admin manager operator assistant viewer администратор менеджер оператор ассистент просмотр">
                 <div class="docs-section-heading">
-                    <span class="docs-kicker">Доступ</span>
-                    <h2>Роли пользователей</h2>
+                    <h2>Роли и доступ</h2>
                     <p>Интерфейс автоматически скрывает недоступные операции. Администратор назначает роль при создании или одобрении пользователя.</p>
                 </div>
-                <div class="role-table-wrap">
-                    <table class="docs-table role-table">
+                <div class="docs-table-wrap">
+                    <table class="docs-table">
                         <thead><tr><th>Роль</th><th>Основное назначение</th><th>Доступ</th></tr></thead>
                         <tbody>
-                            <tr><td><span class="role-badge role-admin">Администратор</span></td><td>Настройка и полный контроль</td><td>Все данные, пользователи, группы, резервные копии и журнал</td></tr>
-                            <tr><td><span class="role-badge role-manager">Куратор</span></td><td>Координация процесса</td><td>Расширенные рабочие операции, разрешённые ассистенту</td></tr>
-                            <tr><td><span class="role-badge role-operator">Оператор</span></td><td>Массовая обработка</td><td>Импорт и обновление данных в доступных разделах</td></tr>
-                            <tr><td><span class="role-badge role-assistant">Ассистент</span></td><td>Работа с кампанией</td><td>Подготовка кандидатов, сверка и разрешённые операции</td></tr>
-                            <tr><td><span class="role-badge role-viewer">Просмотр</span></td><td>Контроль без изменений</td><td>Просмотр списков, карточек, поиска и документации</td></tr>
+                            <tr><td><span class="docs-role-badge is-admin">Администратор</span></td><td>Настройка и полный контроль</td><td>Все данные, пользователи, группы, резервные копии и журнал</td></tr>
+                            <tr><td><span class="docs-role-badge is-manager">Куратор</span></td><td>Координация процесса</td><td>Расширенные рабочие операции, разрешённые ассистенту</td></tr>
+                            <tr><td><span class="docs-role-badge is-operator">Оператор</span></td><td>Массовая обработка</td><td>Импорт и обновление данных в доступных разделах</td></tr>
+                            <tr><td><span class="docs-role-badge is-assistant">Ассистент</span></td><td>Работа с кампанией</td><td>Подготовка кандидатов, сверка и разрешённые операции</td></tr>
+                            <tr><td><span class="docs-role-badge is-viewer">Просмотр</span></td><td>Контроль без изменений</td><td>Просмотр списков, карточек, поиска и документации</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -182,166 +151,236 @@
 
             <section id="campaigns" class="docs-section" data-docs-section data-search-terms="кампания год активная архив настройка логинов правила">
                 <div class="docs-section-heading">
-                    <span class="docs-kicker">Рабочий контекст</span>
                     <h2>Приёмные кампании</h2>
                     <p>Кампания изолирует данные разных лет. Выбранный год применяется к спискам, импортам, проверкам и миграции.</p>
                 </div>
                 <div class="docs-two-column">
-                    <div class="docs-prose-card">
+                    <div class="docs-card">
                         <h3>Активная кампания</h3>
                         <ol class="docs-number-list">
-                            <li><span>1</span><p>Откройте панель администратора и раздел <strong>«Приёмные кампании»</strong>.</p></li>
+                            <li><span>1</span><p>Откройте раздел <strong>«Управление»</strong> → <strong>«Приёмные кампании»</strong>.</p></li>
                             <li><span>2</span><p>Добавьте новый четырёхзначный год или выберите существующий.</p></li>
                             <li><span>3</span><p>Убедитесь, что выбранный год отображается в переключателе кампаний.</p></li>
                         </ol>
                     </div>
-                    <div class="docs-prose-card has-accent">
+                    <div class="docs-card is-accent">
                         <h3>Архивная кампания</h3>
                         <p>Архивирование защищает завершённый год от случайных изменений. Списки остаются доступными для просмотра, но изменяющие операции блокируются.</p>
-                        <span class="inline-status"><i></i> Рекомендуется после завершения набора</span>
+                        <span class="docs-inline-status">Рекомендуется после завершения набора</span>
                     </div>
                 </div>
             </section>
 
-            <section id="applicants" class="docs-section" data-docs-section data-search-terms="абитуриенты импорт файл ФИО договор логин почта оплата ручное создание">
+            <section id="applicants" class="docs-section" data-docs-section data-search-terms="абитуриенты импорт файл ФИО договор логин почта оплата ручное создание отзыв документов массовые действия проверка email">
                 <div class="docs-section-heading">
-                    <span class="docs-kicker">Контингент</span>
                     <h2>Работа с абитуриентами</h2>
                     <p>Основной источник — таблица с ФИО и договорами. На её основе приложение генерирует логины и распределяет проблемные строки.</p>
                 </div>
                 <div class="docs-tabs" data-docs-tabs>
                     <div class="docs-tab-list" role="tablist" aria-label="Операции с абитуриентами">
-                        <button role="tab" aria-selected="true" aria-controls="tab-import" id="tab-import-button">Импорт</button>
-                        <button role="tab" aria-selected="false" aria-controls="tab-update" id="tab-update-button">Почта и оплата</button>
-                        <button role="tab" aria-selected="false" aria-controls="tab-manual" id="tab-manual-button">Ручное создание</button>
+                        <button type="button" role="tab" aria-selected="true" aria-controls="tab-import" id="tab-import-button">Импорт</button>
+                        <button type="button" role="tab" aria-selected="false" aria-controls="tab-update" id="tab-update-button">Почта и оплата</button>
+                        <button type="button" role="tab" aria-selected="false" aria-controls="tab-manual" id="tab-manual-button">Ручное создание</button>
                     </div>
                     <div class="docs-tab-panel" id="tab-import" role="tabpanel" aria-labelledby="tab-import-button">
-                        <div class="operation-grid">
-                            <div><span class="operation-step">01</span><strong>Выберите файл</strong><p>Формат XLSX, XLS или CSV. Обязательны столбцы «ФИО» и «Договор».</p></div>
-                            <div><span class="operation-step">02</span><strong>Проверьте отчёт</strong><p>Система покажет готовые строки, возможных тёзок, дубли и конфликты.</p></div>
-                            <div><span class="operation-step">03</span><strong>Подтвердите</strong><p>Будет создана резервная копия, а результат можно скачать в Excel.</p></div>
+                        <div class="docs-three-column">
+                            <div><span class="docs-step-num">01</span><strong>Выберите файл</strong><p>Формат XLSX, XLS или CSV. Обязательны столбцы «ФИО» и «Договор».</p></div>
+                            <div><span class="docs-step-num">02</span><strong>Проверьте отчёт</strong><p>Система покажет готовые строки, возможных тёзок, дубли и конфликты.</p></div>
+                            <div><span class="docs-step-num">03</span><strong>Подтвердите</strong><p>Будет создана резервная копия, а результат можно скачать в Excel.</p></div>
                         </div>
                     </div>
                     <div class="docs-tab-panel" id="tab-update" role="tabpanel" aria-labelledby="tab-update-button" hidden>
-                        <div class="docs-split-copy">
-                            <div><h3>Обновление по договору</h3><p>Скачайте шаблон, заполните договор и одно или оба поля: Email и Оплата. Обновятся только найденные абитуриенты активной кампании.</p><ul class="docs-check-list"><li>Пустое поле не стирает существующее значение</li><li>Ненайденные договоры попадут в отчёт</li><li>Перед применением создаётся бэкап</li></ul></div>
-                            <div><h3>Дополнительная почта по ФИО</h3><p>Для собственной анкеты любого учебного заведения обязательны столбцы с точными названиями <strong>Фамилия</strong>, <strong>Имя Отчество</strong> и <strong>Почта</strong>. Остальные столбцы игнорируются.</p><ul class="docs-check-list"><li>Сверяется полное ФИО абитуриента или студента</li><li>До записи показывается предпросмотр текущей и новой почты</li><li>Только точное совпадение обновляет email после подтверждения</li><li>Опечатки показываются в отчёте без изменений</li><li>ФИО и оплата не меняются</li></ul></div>
+                        <div class="docs-two-column">
+                            <div>
+                                <h3>Обновление по договору</h3>
+                                <p>Скачайте шаблон, заполните договор и одно или оба поля: Email и Оплата. Обновятся только найденные абитуриенты активной кампании.</p>
+                                <ul class="docs-check-list">
+                                    <li>Пустое поле не стирает существующее значение</li>
+                                    <li>Ненайденные договоры попадут в отчёт</li>
+                                    <li>Перед применением создаётся бэкап</li>
+                                </ul>
+                            </div>
+                            <div>
+                                <h3>Дополнительная почта по ФИО</h3>
+                                <p>Для собственной анкеты обязательны столбцы с точными названиями <strong>Фамилия</strong>, <strong>Имя Отчество</strong> и <strong>Почта</strong>. Остальные столбцы игнорируются.</p>
+                                <ul class="docs-check-list">
+                                    <li>Сверяется полное ФИО абитуриента или студента</li>
+                                    <li>До записи показывается предпросмотр текущей и новой почты</li>
+                                    <li>Только точное совпадение обновляет email после подтверждения</li>
+                                    <li>Опечатки попадают в отчёт без изменений; ФИО и оплата не меняются</li>
+                                </ul>
+                            </div>
                         </div>
                     </div>
                     <div class="docs-tab-panel" id="tab-manual" role="tabpanel" aria-labelledby="tab-manual-button" hidden>
-                        <div class="docs-split-copy"><div><h3>Одна новая запись</h3><p>Используйте «Ручное создание логина», когда не нужен массовый файл. Укажите кампанию, ФИО и договор — правила генерации применятся автоматически.</p></div><div class="mini-form" aria-hidden="true"><span>ФИО</span><i>Иванов Иван Иванович</i><span>Договор</span><i>2026-ФМ-0001-11</i><b>Создать логин</b></div></div>
+                        <div class="docs-two-column">
+                            <div>
+                                <h3>Одна новая запись</h3>
+                                <p>Используйте «Ручное создание логина», когда не нужен массовый файл. Можно создать как абитуриента, так и студента: правила генерации логина применятся автоматически, а перед сохранением выполняется проверка дублей и возможных совпадений.</p>
+                            </div>
+                            <div class="docs-mini-form" aria-hidden="true">
+                                <span>ФИО</span><i>Иванов Иван Иванович</i>
+                                <span>Договор</span><i>2026-ФМ-0001-11</i>
+                                <b>Создать логин</b>
+                            </div>
+                        </div>
                     </div>
                 </div>
+                <p class="docs-caption">В списке абитуриентов доступны массовые действия с отмеченными строками (отметка/снятие оплаты, выгрузка выбранных и удаление для администратора), фильтр и действие по отзыву документов, а также проверка домена и DNS почты с подсказками опечаток.</p>
                 <div class="docs-callout is-warning">
-                    <svg viewBox="0 0 24 24"><path d="M12 3 2 21h20z"></path><path d="M12 9v5M12 18h.01"></path></svg>
-                    <div><strong>Не исправляйте проблемные строки вслепую</strong><p>Откройте статус строки: приложение указывает, где уже найден такой договор и почему безопасный логин создать нельзя.</p></div>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20z"></path><path d="M12 9v5M12 18h.01"></path></svg>
+                    <div><strong>Не исправляйте проблемные строки вслепую:</strong> откройте статус строки — приложение указывает, где уже найден такой договор и почему безопасный логин создать нельзя.</div>
                 </div>
             </section>
 
             <section id="enrollment" class="docs-section" data-docs-section data-search-terms="зачисление кандидаты приказ сверка миграция перенос">
                 <div class="docs-section-heading">
-                    <span class="docs-kicker">Миграция</span>
                     <h2>От абитуриента к студенту</h2>
                     <p>Двухэтапная сверка предотвращает создание учётных записей для тех, кто не вошёл в итоговый приказ.</p>
                 </div>
-                <div class="enrollment-pipeline">
-                    <article class="pipeline-card"><div class="pipeline-icon"><svg viewBox="0 0 24 24"><path d="M8 7a4 4 0 1 0 8 0 4 4 0 0 0-8 0Z"></path><path d="M4 21c.5-4 3-6 8-6s7.5 2 8 6"></path></svg></div><span>Шаг 1</span><h3>Готовый абитуриент</h3><p>Заполнена корректная почта, отмечена оплата, договор позволяет определить специальность.</p></article>
-                    <div class="pipeline-arrow">→</div>
-                    <article class="pipeline-card"><div class="pipeline-icon is-violet"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"></path><path d="m8 12 2 2 5-5"></path></svg></div><span>Шаг 2</span><h3>Кандидат и приказ</h3><p>Кандидат сопоставлен с приказом по ФИО, специальности и группе, если она указана.</p></article>
-                    <div class="pipeline-arrow">→</div>
-                    <article class="pipeline-card"><div class="pipeline-icon is-green"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"></path></svg></div><span>Шаг 3</span><h3>Студент в группе</h3><p>Создана запись Moodle, исходный абитуриент удалён, происхождение данных сохранено.</p></article>
+                <div class="docs-three-column docs-pipeline">
+                    <article class="docs-card">
+                        <span class="docs-step-num">Шаг 1</span>
+                        <h3>Готовый абитуриент</h3>
+                        <p>Заполнена корректная почта, отмечена оплата, договор позволяет определить специальность.</p>
+                    </article>
+                    <article class="docs-card">
+                        <span class="docs-step-num">Шаг 2</span>
+                        <h3>Кандидат и приказ</h3>
+                        <p>Кандидат сопоставлен с приказом по ФИО, специальности и группе, если она указана.</p>
+                    </article>
+                    <article class="docs-card">
+                        <span class="docs-step-num">Шаг 3</span>
+                        <h3>Студент в группе</h3>
+                        <p>Создана запись Moodle, исходный абитуриент удалён, происхождение данных сохранено.</p>
+                    </article>
                 </div>
                 <details class="docs-details has-disclosure-chevron">
                     <summary><span>Условия успешного переноса</span>{{ disclosure_chevron() }}</summary>
-                    <div><ul class="docs-check-list"><li>Кандидат успешно сверен с приказом</li><li>Логин ещё не существует среди студентов</li><li>Кампания не архивирована</li><li>Группа существует, видима и подходит специальности</li><li>Если в приказе указана группа, выбрана именно она</li></ul></div>
+                    <div>
+                        <ul class="docs-check-list">
+                            <li>Кандидат успешно сверен с приказом</li>
+                            <li>Логин ещё не существует среди студентов</li>
+                            <li>Кампания не архивирована</li>
+                            <li>Группа существует, видима и подходит специальности</li>
+                            <li>Если в приказе указана группа, выбрана именно она</li>
+                        </ul>
+                    </div>
                 </details>
             </section>
 
-            <section id="students" class="docs-section" data-docs-section data-search-terms="студенты Moodle группы cohort перевод приказ вместимость 25 выгрузка Excel">
+            <section id="students" class="docs-section" data-docs-section data-search-terms="студенты Moodle группы cohort перевод приказ вместимость 25 выгрузка Excel CSV отчисление восстановление фильтры дата перевода сверка контингента idnumber">
                 <div class="docs-section-heading">
-                    <span class="docs-kicker">Итоговый контингент</span>
                     <h2>Студенты и академические группы</h2>
-                    <p>Список студентов готов для выгрузки в Moodle. Администратор может редактировать записи и оформлять перевод между группами.</p>
+                    <p>Список студентов поддерживает множественный фильтр по группам с поиском и кнопкой «Выбрать найденные», отбор по приказу о зачислении и периоду перевода из абитуриентов (календарь с отметками дат переноса), а также выгрузку для Moodle.</p>
                 </div>
                 <div class="docs-feature-grid">
-                    <article><span>01</span><h3>Формат группы</h3><code>26ФМ-11-1</code><p>Год · специальность · база · подгруппа</p></article>
-                    <article><span>02</span><h3>Вместимость</h3><strong class="big-number">25</strong><p>При заполнении предлагается следующая подгруппа.</p></article>
-                    <article><span>03</span><h3>Группы Moodle</h3><p><code>cohort1</code> — академическая<br><code>cohort2</code> — глобальная группа курса</p></article>
-                    <article><span>04</span><h3>Перевод</h3><p>Новая группа, дата, номер приказа и PDF сохраняются в истории студента.</p></article>
+                    <article class="docs-card">
+                        <span class="docs-card-label">Формат группы</span>
+                        <code>26ФМ-11-1</code>
+                        <p>Год · специальность · база · подгруппа</p>
+                    </article>
+                    <article class="docs-card">
+                        <span class="docs-card-label">Вместимость</span>
+                        <strong class="docs-big-number">25</strong>
+                        <p>Подтверждение при переводе в полную группу</p>
+                    </article>
+                    <article class="docs-card">
+                        <span class="docs-card-label">Группы Moodle</span>
+                        <strong class="docs-card-value">cohort1 и cohort2</strong>
+                        <p>Академическая и глобальная группа курса</p>
+                    </article>
+                    <article class="docs-card">
+                        <span class="docs-card-label">Движение</span>
+                        <strong class="docs-card-value">Переводы, PDF, отчисление</strong>
+                        <p>Полная история и сверка DOCX-списков</p>
+                    </article>
                 </div>
                 <div class="docs-callout is-success">
-                    <svg viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z"></path><path d="m7 12 3 3 7-7"></path></svg>
-                    <div><strong>Итоговый результат</strong><p>На странице списка студентов нажмите «Скачать Excel», чтобы получить файл с логинами, почтой, ФИО и группами для дальнейшей работы.</p></div>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z"></path><path d="m7 12 3 3 7-7"></path></svg>
+                    <div><strong>Выгрузка для Moodle:</strong> доступны кнопки <strong>«Экспорт Excel»</strong> и <strong>«Экспорт CSV (Moodle)»</strong>. Оба варианта учитывают выбранные фильтры и сортировку; CSV формируется в кодировке UTF-8 без BOM с разделителем <code>;</code>, столбцами <code>username;email;firstname;lastname;cohort1;cohort2;idnumber</code> (без <code>password</code>, <code>idnumber</code> равен <code>cohort1</code>, а <code>cohort2</code> опускается при выключенных глобальных группах курса).</div>
                 </div>
             </section>
 
             <section id="quality" class="docs-section" data-docs-section data-search-terms="качество проверка данных ошибки задачи готовность">
                 <div class="docs-section-heading">
-                    <span class="docs-kicker">Контроль</span>
-                    <h2>Проверка качества данных</h2>
+                    <h2>Проверка данных</h2>
                     <p>Раздел показывает не просто статистику, а конкретные задачи, которые мешают безопасно завершить миграцию.</p>
                 </div>
-                <div class="quality-dashboard">
-                    <div class="quality-score"><div class="score-ring"><span>92<small>%</small></span></div><div><span>Пример состояния</span><strong>Данные почти готовы</strong><p>Индикатор зависит от найденных проблем активной кампании.</p></div></div>
-                    <div class="quality-items">
-                        <article><span class="quality-dot is-red"></span><div><strong>Критические</strong><p>Конфликты, несверенные кандидаты, строки приказа без пары</p></div></article>
-                        <article><span class="quality-dot is-amber"></span><div><strong>Требуют внимания</strong><p>Нет почты, оплаты, договора или академической группы</p></div></article>
-                        <article><span class="quality-dot is-blue"></span><div><strong>Информационные</strong><p>Возможные тёзки и готовые к следующему этапу записи</p></div></article>
-                    </div>
+                <div class="docs-three-column">
+                    <article class="docs-card"><span class="docs-dot is-danger"></span><strong>Критические</strong><p>Конфликты, несверенные кандидаты, строки приказа без пары.</p></article>
+                    <article class="docs-card"><span class="docs-dot is-warning"></span><strong>Требуют внимания</strong><p>Нет почты, оплаты, договора или академической группы.</p></article>
+                    <article class="docs-card"><span class="docs-dot is-info"></span><strong>Информационные</strong><p>Возможные тёзки и готовые к следующему этапу записи.</p></article>
                 </div>
             </section>
 
             <section id="conflicts" class="docs-section" data-docs-section data-search-terms="дубли конфликты исправить договор логин повтор">
                 <div class="docs-section-heading">
-                    <span class="docs-kicker">Очереди проверки</span>
                     <h2>Дубли и конфликты</h2>
                     <p>Сомнительные записи не смешиваются с рабочим списком и ожидают отдельного решения.</p>
                 </div>
-                <div class="compare-grid">
-                    <article><span class="compare-label is-amber">Дубль</span><h3>Запись требует решения</h3><p>Договор уже ожидает проверки в очереди дублей.</p><ul class="docs-check-list"><li>Подтвердить и перенести в абитуриенты</li><li>Отклонить одну или все записи</li></ul></article>
-                    <article><span class="compare-label is-red">Конфликт</span><h3>Логин нельзя создать безопасно</h3><p>Ошибка договора, пустое ФИО, занятый договор или повтор внутри файла.</p><ul class="docs-check-list"><li>Открыть причину конфликта</li><li>Указать корректный логин вручную</li></ul></article>
+                <div class="docs-two-column">
+                    <article class="docs-card">
+                        <span class="docs-status-label is-warning">Дубль</span>
+                        <h3>Запись требует решения</h3>
+                        <p>Договор уже ожидает проверки в очереди дублей.</p>
+                        <ul class="docs-check-list">
+                            <li>Подтвердить и перенести в абитуриенты</li>
+                            <li>Отклонить одну или все записи</li>
+                        </ul>
+                    </article>
+                    <article class="docs-card">
+                        <span class="docs-status-label is-danger">Конфликт</span>
+                        <h3>Логин нельзя создать безопасно</h3>
+                        <p>Ошибка договора, пустое ФИО, занятый договор или повтор внутри файла.</p>
+                        <ul class="docs-check-list">
+                            <li>Открыть причину конфликта</li>
+                            <li>Указать корректный логин вручную</li>
+                        </ul>
+                    </article>
                 </div>
             </section>
 
-            <section id="search" class="docs-section" data-docs-section data-search-terms="глобальный поиск ФИО договор логин email группа карточка">
+            <section id="search" class="docs-section" data-docs-section data-search-terms="глобальный поиск ФИО договор логин email группа карточка Ctrl+K живой поиск">
                 <div class="docs-section-heading">
-                    <span class="docs-kicker">Навигация</span>
                     <h2>Глобальный поиск</h2>
-                    <p>Значок лупы в верхней панели ищет одновременно среди абитуриентов и студентов активной кампании.</p>
+                    <p>Строка поиска в верхней панели открывается по нажатию <strong>Ctrl+K</strong> (закрытие — <strong>Esc</strong>) и ищет одновременно среди абитуриентов и студентов активной кампании. В самих списках работает живой поиск без перезагрузки страницы.</p>
                 </div>
-                <div class="search-demo">
-                    <div class="search-demo-input"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><span>Иванов</span><kbd>Enter</kbd></div>
-                    <div class="search-demo-results">
-                        <article><span class="avatar">ИИ</span><div><strong>Иванов Иван Иванович</strong><p>Абитуриент · 2026-ФМ-0001-11</p></div><b>Открыть →</b></article>
-                        <article><span class="avatar is-green">АП</span><div><strong>Иванова Анна Петровна</strong><p>Студент · 26ФМ-11-1</p></div><b>Открыть →</b></article>
+                <div class="docs-search-demo">
+                    <div class="docs-search-demo-input">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+                        <span>Иванов</span>
+                        <kbd>Ctrl K</kbd>
+                    </div>
+                    <div class="docs-search-demo-results">
+                        <div><strong>Иванов Иван Иванович</strong><small>Абитуриент · 2026-ФМ-0001-11</small><span>Открыть →</span></div>
+                        <div><strong>Иванова Анна Петровна</strong><small>Студент · 26ФМ-11-1</small><span>Открыть →</span></div>
                     </div>
                 </div>
                 <p class="docs-caption">Можно искать по ФИО, договору, логину, email или академической группе. Из результатов открывается единая карточка человека.</p>
             </section>
 
-            <section id="admin" class="docs-section" data-docs-section data-search-terms="администратор пользователи одобрение настройки резервные копии бэкап журнал аудит группы">
+            <section id="admin" class="docs-section" data-docs-section data-search-terms="администратор пользователи одобрение настройки резервные копии бэкап журнал аудит группы тема desktop обновления fallback трей">
                 <div class="docs-section-heading">
-                    <span class="docs-kicker">Администрирование</span>
                     <h2>Управление</h2>
-                    <p>Страница «Управление» объединяет Администрирование, Настройки и О программе. Административные карточки доступны только одобренным администраторам. Тема и контакты доступны всем пользователям; подключение, журнал и обновления клиента — в Windows-приложении.</p>
+                    <p>Страница «Управление» объединяет Администрирование, Настройки и О программе. Административные карточки доступны только одобренным администраторам, а раздел «Пользователи и обслуживание» также содержит управление серверным обновлением и разрешением релизов. Переключатель темы (светлая / тёмная / системная) и контакты доступны всем пользователям. В Windows Desktop дополнительно доступны выбор локальной или серверной базы, fallback-режим с журналом локальных изменений, системный трей и раздельные каналы обновлений («Стабильные» / «Тестовые») из GitHub Releases.</p>
                 </div>
-                <div class="admin-grid">
-                    <article><svg viewBox="0 0 24 24"><path d="M8 7a4 4 0 1 0 8 0 4 4 0 0 0-8 0ZM4 21c.5-4 3-6 8-6s7.5 2 8 6"></path></svg><h3>Пользователи</h3><p>Создание, одобрение, роли и блокировка доступа.</p></article>
-                    <article><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 9h8M8 13h5"></path></svg><h3>Правила логинов</h3><p>Шаблон, длина номера, коды специальностей и базы.</p></article>
-                    <article><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V9l7-5 7 5v12"></path></svg><h3>Группы</h3><p>Создание, импорт CSV, вместимость и скрытие групп.</p></article>
-                    <article><svg viewBox="0 0 24 24"><path d="M4 7h16v12H4zM8 7V4h8v3M8 12h8"></path></svg><h3>Резервные копии</h3><p>Список, скачивание и восстановление состояния базы.</p></article>
-                    <article><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM9 8h6M9 12h6M9 16h4"></path></svg><h3>Журнал действий</h3><p>Пользователь, операция, сущность, IP и время.</p></article>
-                    <article><svg viewBox="0 0 24 24"><path d="M7 3v4M17 3v4M4 9h16M5 5h14v16H5z"></path></svg><h3>Кампании</h3><p>Активный год, новые периоды и архивирование.</p></article>
+                <div class="docs-three-column">
+                    <article class="docs-card"><h3>Пользователи</h3><p>Создание, одобрение, роли и блокировка доступа.</p></article>
+                    <article class="docs-card"><h3>Правила логинов</h3><p>Шаблон, длина номера, коды специальностей и базы.</p></article>
+                    <article class="docs-card"><h3>Группы</h3><p>Создание, импорт CSV, вместимость и скрытие групп.</p></article>
+                    <article class="docs-card"><h3>Резервные копии</h3><p>Список, скачивание и восстановление состояния базы.</p></article>
+                    <article class="docs-card"><h3>Журнал действий</h3><p>Пользователь, операция, сущность, IP и время.</p></article>
+                    <article class="docs-card"><h3>Кампании</h3><p>Активный год, новые периоды и архивирование.</p></article>
                 </div>
             </section>
 
             <section id="files" class="docs-section" data-docs-section data-search-terms="файлы форматы xlsx xls csv pdf docx столбцы шаблон">
                 <div class="docs-section-heading">
-                    <span class="docs-kicker">Справочник</span>
                     <h2>Форматы файлов</h2>
                     <p>Перед заполнением лучше скачать актуальный шаблон прямо из нужного блока «Работы с файлами».</p>
                 </div>
-                <div class="file-table-wrap">
+                <div class="docs-table-wrap">
                     <table class="docs-table">
                         <thead><tr><th>Операция</th><th>Форматы</th><th>Обязательные данные</th></tr></thead>
                         <tbody>
@@ -349,7 +388,9 @@
                             <tr><td><strong>Почта и оплата</strong></td><td><code>XLSX</code> <code>XLS</code> <code>CSV</code></td><td>Договор + Email и/или Оплата</td></tr>
                             <tr><td><strong>Дополнительная почта по ФИО</strong></td><td><code>XLSX</code> <code>XLS</code> <code>CSV</code></td><td>Фамилия, Имя Отчество, Почта</td></tr>
                             <tr><td><strong>Приказ о зачислении</strong></td><td><code>XLSX</code> <code>XLS</code> <code>CSV</code> <code>DOCX</code> <code>PDF</code></td><td>ФИО, Специальность; группа при наличии</td></tr>
-                            <tr><td><strong>Студенты</strong></td><td><code>XLSX</code> <code>XLS</code> <code>CSV</code></td><td>username, password, email, firstname, lastname, cohort1</td></tr>
+                            <tr><td><strong>Студенты (импорт)</strong></td><td><code>XLSX</code> <code>XLS</code> <code>CSV</code></td><td>username, password, email, firstname, lastname, cohort1 (<code>password</code> → <code>cron</code>, <code>cohort2</code> рассчитывается автоматически)</td></tr>
+                            <tr><td><strong>Экспорт Moodle</strong></td><td><code>CSV (UTF-8, ;)</code></td><td><code>username</code>, <code>email</code>, <code>firstname</code>, <code>lastname</code>, <code>cohort1</code>, <code>cohort2</code> (если включены глобальные группы), <code>idnumber</code> (равен <code>cohort1</code>)</td></tr>
+                            <tr><td><strong>Сверка контингента</strong></td><td><code>DOCX</code></td><td>Сводный список отделения или список одной группы</td></tr>
                             <tr><td><strong>Группы</strong></td><td><code>CSV</code></td><td>Название академической группы</td></tr>
                             <tr><td><strong>Приказ о переводе</strong></td><td><code>PDF</code></td><td>Файл прикрепляется к истории перевода</td></tr>
                         </tbody>
@@ -359,35 +400,66 @@
 
             <section id="safety" class="docs-section" data-docs-section data-search-terms="безопасность бэкап резервная копия архив подтверждение пароли csrf">
                 <div class="docs-section-heading">
-                    <span class="docs-kicker">Безопасность</span>
-                    <h2>Как работать без риска</h2>
+                    <h2>Безопасная работа</h2>
                     <p>Приложение создаёт страховочные копии перед ключевыми изменениями, но важные действия всё равно требуют внимательной проверки.</p>
                 </div>
-                <div class="safety-list">
-                    <article><span><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></svg></span><div><strong>Всегда проверяйте предпросмотр</strong><p>Количество готовых строк, дублей и конфликтов должно совпадать с ожиданиями.</p></div></article>
-                    <article><span><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></svg></span><div><strong>Следите за активным годом</strong><p>Перед импортом или редактированием проверьте выбранную приёмную кампанию.</p></div></article>
-                    <article><span><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></svg></span><div><strong>Не храните рабочие пароли в файлах</strong><p>Передавайте доступ только назначенным сотрудникам и используйте роли.</p></div></article>
-                    <article><span><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></svg></span><div><strong>Проверяйте резервные копии</strong><p>Администратор может скачать бэкап перед крупной операцией или восстановлением.</p></div></article>
+                <div class="docs-two-column">
+                    <article class="docs-card"><strong>Всегда проверяйте предпросмотр</strong><p>Количество готовых строк, дублей и конфликтов должно совпадать с ожиданиями.</p></article>
+                    <article class="docs-card"><strong>Следите за активным годом</strong><p>Перед импортом или редактированием проверьте выбранную приёмную кампанию.</p></article>
+                    <article class="docs-card"><strong>Защита паролей и доступа</strong><p>Поле пароля студентов всегда заменяется заглушкой <code>cron</code> (триггеры SQLite). При первом входе администратора обязательна смена пароля, попытки входа ограничиваются.</p></article>
+                    <article class="docs-card"><strong>Проверяйте резервные копии</strong><p>Администратор может скачать бэкап перед крупной операцией или восстановлением.</p></article>
                 </div>
             </section>
 
             <section id="faq" class="docs-section docs-faq" data-docs-section data-search-terms="частые вопросы помощь проблема ошибка не получается">
                 <div class="docs-section-heading">
-                    <span class="docs-kicker">Помощь</span>
                     <h2>Частые вопросы</h2>
                 </div>
                 <details class="docs-details has-disclosure-chevron" open><summary><span>Почему строка ушла в конфликт?</span>{{ disclosure_chevron() }}</summary><div><p>Чаще всего договор не соответствует правилам, уже занят, повторяется в файле или не заполнено ФИО. Точная причина указана в статусе строки и в разделе конфликтов.</p></div></details>
                 <details class="docs-details has-disclosure-chevron"><summary><span>Почему кандидат не переносится в студенты?</span>{{ disclosure_chevron() }}</summary><div><p>Проверьте почту, оплату, статус сверки с приказом, выбранную группу, существование логина и то, что кампания не архивирована.</p></div></details>
                 <details class="docs-details has-disclosure-chevron"><summary><span>Что делать, если группа заполнена?</span>{{ disclosure_chevron() }}</summary><div><p>Создайте следующую подгруппу или включите автоматическое распределение при массовом переносе. Заполненной считается группа с 25 студентами.</p></div></details>
                 <details class="docs-details has-disclosure-chevron"><summary><span>Можно ли отменить массовую операцию?</span>{{ disclosure_chevron() }}</summary><div><p>Перед ключевыми изменениями создаётся резервная копия. Восстановить её может администратор в разделе «Резервные копии».</p></div></details>
+                <details class="docs-details has-disclosure-chevron"><summary><span>Как выгрузить студентов сразу для импорта в Moodle?</span>{{ disclosure_chevron() }}</summary><div><p>На странице списка студентов нажмите <strong>«Экспорт CSV (Moodle)»</strong>. Выгружается файл <code>students_moodle.csv</code> в кодировке UTF-8 без BOM с разделителем <code>;</code>, без столбца <code>password</code>, со значением <code>idnumber = cohort1</code> (пустая почта остаётся пустой). Учитываются активные фильтры и сортировка.</p></div></details>
+                <details class="docs-details has-disclosure-chevron"><summary><span>Как оформить отчисление, восстановление или перевод в заполненную группу?</span>{{ disclosure_chevron() }}</summary><div><p>Эти действия доступны администратору в карточке редактирования студента. При переводе в заполненную группу (25/25) система покажет предупреждение и потребует явного подтверждения. Отчисленные студенты отображаются в отдельном списке с фильтрами, экспортом и возможностью восстановления с сохранением полной истории.</p></div></details>
             </section>
 
             <footer class="docs-footer">
-                <div><span class="docs-mark is-small" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6z"></path><path d="M15 3v4h4M9 11h6M9 15h6"></path></svg></span><div><strong>Документация manticore</strong><p>Версия {{ app_version }} · руководство встроено в приложение</p></div></div>
-                <a href="#overview">Наверх <span>↑</span></a>
+                <span>Документация Manticore · версия {{ app_version }}</span>
+                <a href="#overview">Наверх ↑</a>
             </footer>
         </article>
     </main>
+
+    <aside class="docs-sidebar docs-toc" aria-label="Содержание">
+        <div class="docs-toc-inner">
+            <span class="docs-toc-title">Содержание</span>
+            <nav class="docs-nav" data-docs-nav>
+                <a href="#overview" class="active">Обзор системы</a>
+                <a href="#quick-start">Быстрый старт</a>
+                <a href="#interface">Основные экраны</a>
+                <a href="#roles">Роли и доступ</a>
+                <a href="#campaigns">Приёмные кампании</a>
+                <a href="#applicants">Абитуриенты</a>
+                <a href="#enrollment">Зачисление</a>
+                <a href="#students">Студенты и группы</a>
+                <a href="#quality">Проверка данных</a>
+                <a href="#conflicts">Дубли и конфликты</a>
+                <a href="#search">Глобальный поиск</a>
+                <a href="#admin">Управление</a>
+                <a href="#files">Форматы файлов</a>
+                <a href="#safety">Безопасная работа</a>
+                <a href="#faq">Частые вопросы</a>
+            </nav>
+            <div class="docs-toc-footer">
+                {% if session.get('user') %}
+                    <a class="docs-session-link" href="{{ url_for('index') }}">Вернуться в Manticore</a>
+                {% else %}
+                    <a class="docs-session-link" href="{{ url_for('login') }}">Войти</a>
+                {% endif %}
+                <p>Доступные действия зависят от вашей роли и активной кампании.</p>
+            </div>
+        </div>
+    </aside>
 
     <div class="docs-overlay" data-docs-overlay></div>
     <div class="docs-lightbox" data-docs-lightbox-dialog hidden>
