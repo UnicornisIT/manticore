@@ -1,3 +1,4 @@
+import csv
 import os
 import io
 import re
@@ -1062,6 +1063,75 @@ class ManticoreAppTests(unittest.TestCase):
         self.assertEqual(len(manticore.get_all_students(cohort=groups[0])), 1)
         self.assertEqual(len(manticore.get_all_students(cohort=[])), 3)
         self.assertEqual(manticore.get_all_students(cohort=["' OR 1=1 --"]), [])
+
+    def test_students_moodle_csv_export_matches_template_and_filters(self):
+        from html import unescape
+        from urllib.parse import parse_qs, urlsplit
+
+        with sqlite3.connect(manticore.DB_PATH) as conn:
+            for username, email, firstname, lastname, cohort1, cohort2, status in (
+                ('26111001', 'a@example.test', 'Анастасия Витальевна', 'Строева', '26ЛД-11-1', 'ЛД-11', 'active'),
+                ('26111002', None, 'Лидия Сергеевна', 'Ивановская', '26ЛД-9-1', 'ЛД-9', 'active'),
+                ('26111003', 'other@example.test', 'Петр Петрович', 'Петров', '26СД-11-1', 'СД-11', 'active'),
+                ('26111004', 'expelled@example.test', 'Иван Иванович', 'Отчисленный', '26ЛД-11-1', 'ЛД-11', 'expelled'),
+            ):
+                conn.execute(
+                    '''INSERT INTO students (username, password, email, firstname, lastname, cohort1, cohort2, status)
+                       VALUES (?, 'cron', ?, ?, ?, ?, ?, ?)''',
+                    (username, email, firstname, lastname, cohort1, cohort2, status),
+                )
+        client = manticore.app.test_client()
+        self.login_session(client)
+        groups = ['26ЛД-11-1', '26ЛД-9-1']
+        page_response = client.get('/students_list', query_string={'cohort': groups, 'order_dir': 'desc'})
+        self.assertEqual(page_response.status_code, 200)
+        body = page_response.get_data(as_text=True)
+        links = [unescape(link) for link in re.findall(r'href="([^"]+)"', body)]
+        csv_url = next(link for link in links if urlsplit(link).path == '/students/download/moodle-csv')
+        self.assertEqual(parse_qs(urlsplit(csv_url).query)['cohort'], groups)
+        self.assertEqual(parse_qs(urlsplit(csv_url).query)['order_dir'], ['desc'])
+
+        response = client.get(csv_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('text/csv', response.mimetype)
+        self.assertIn('charset=utf-8', response.content_type.lower())
+        self.assertIn('students_moodle.csv', response.headers.get('Content-Disposition', ''))
+        raw = response.data
+        self.assertFalse(raw.startswith(b'\xef\xbb\xbf'))
+        text = raw.decode('utf-8')
+        self.assertEqual(text.splitlines()[0], 'username;email;firstname;lastname;cohort1;cohort2;idnumber')
+        rows = list(csv.reader(io.StringIO(text, newline=''), delimiter=';'))
+        self.assertEqual(rows[0], ['username', 'email', 'firstname', 'lastname', 'cohort1', 'cohort2', 'idnumber'])
+        self.assertNotIn('password', rows[0])
+        self.assertEqual(
+            rows[1:],
+            [
+                ['26111002', '', 'Лидия Сергеевна', 'Ивановская', '26ЛД-9-1', 'ЛД-9', '26ЛД-9-1'],
+                ['26111001', 'a@example.test', 'Анастасия Витальевна', 'Строева', '26ЛД-11-1', 'ЛД-11', '26ЛД-11-1'],
+            ],
+        )
+
+        # Empty filter result still emits the header row.
+        empty_response = client.get('/students/download/moodle-csv', query_string={'username': 'nonexistent'})
+        self.assertEqual(empty_response.status_code, 200)
+        self.assertFalse(empty_response.data.startswith(b'\xef\xbb\xbf'))
+        empty_rows = list(csv.reader(io.StringIO(empty_response.data.decode('utf-8'), newline=''), delimiter=';'))
+        self.assertEqual(empty_rows, [['username', 'email', 'firstname', 'lastname', 'cohort1', 'cohort2', 'idnumber']])
+
+        # Disabling global course groups omits cohort2.
+        rules = manticore.get_default_login_generation_rules()
+        rules['use_course_groups'] = False
+        manticore.save_login_generation_settings(rules, setup_completed=True, updated_by='test')
+        disabled_response = client.get('/students/download/moodle-csv', query_string={'cohort': ['26ЛД-11-1']})
+        self.assertEqual(disabled_response.status_code, 200)
+        disabled_rows = list(csv.reader(io.StringIO(disabled_response.data.decode('utf-8'), newline=''), delimiter=';'))
+        self.assertEqual(
+            disabled_rows,
+            [
+                ['username', 'email', 'firstname', 'lastname', 'cohort1', 'idnumber'],
+                ['26111001', 'a@example.test', 'Анастасия Витальевна', 'Строева', '26ЛД-11-1', '26ЛД-11-1'],
+            ],
+        )
 
     def test_students_can_filter_sort_and_export_by_enrollment_order(self):
         with sqlite3.connect(manticore.DB_PATH) as conn:

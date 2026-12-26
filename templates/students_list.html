@@ -80,6 +80,7 @@
         <button type="submit" class="btn">Применить фильтры</button>
         <a href="{{ url_for('students_list') }}" class="btn btn-secondary">Очистить</a>
         <a data-live-search-export href="{{ url_for('download_students', **request.args.to_dict(flat=False)) }}" class="btn btn-secondary btn-download">Экспорт Excel</a>
+        <a data-live-search-export href="{{ url_for('download_students_moodle_csv', **request.args.to_dict(flat=False)) }}" class="btn btn-secondary btn-download">Экспорт CSV (Moodle)</a>
     </div>
 </form>
 <div class="students-table-wrap">

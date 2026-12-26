@@ -10583,6 +10583,66 @@ def download_students():
     output.seek(0)
     return send_file(output, as_attachment=True, download_name="students.xlsx", mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
+def build_moodle_students_csv(student_rows, include_cohort2=True):
+    fieldnames = ['username', 'email', 'firstname', 'lastname', 'cohort1']
+    if include_cohort2:
+        fieldnames.append('cohort2')
+    fieldnames.append('idnumber')
+    output = io.StringIO()
+    writer = csv.DictWriter(
+        output,
+        fieldnames=fieldnames,
+        delimiter=';',
+        lineterminator='\n',
+    )
+    writer.writeheader()
+    for student in student_rows:
+        cohort1 = '' if student.get('cohort1') is None else str(student.get('cohort1'))
+        row = {
+            'username': '' if student.get('username') is None else str(student.get('username')),
+            'email': '' if student.get('email') is None else str(student.get('email')),
+            'firstname': '' if student.get('firstname') is None else str(student.get('firstname')),
+            'lastname': '' if student.get('lastname') is None else str(student.get('lastname')),
+            'cohort1': cohort1,
+            'idnumber': cohort1,
+        }
+        if include_cohort2:
+            row['cohort2'] = '' if student.get('cohort2') is None else str(student.get('cohort2'))
+        writer.writerow(row)
+    return output.getvalue().encode('utf-8')
+
+@login_required
+def download_students_moodle_csv():
+    order_by = request.args.get('order_by', 'username')
+    order_dir = request.args.get('order_dir', 'asc')
+    cohort = request.args.getlist('cohort')
+    enrollment_order = request.args.get('enrollment_order')
+    lastname = request.args.get('lastname')
+    firstname = request.args.get('firstname')
+    username = request.args.get('username')
+    student_rows = get_all_students(
+        order_by, order_dir, cohort, lastname, firstname, username, enrollment_order,
+        campaign_year=request.args.get('campaign_year'),
+        migrated_from=request.args.get('migrated_from'),
+        migrated_to=request.args.get('migrated_to')
+    )
+    log_action(
+        'students_moodle_csv_exported',
+        'students',
+        '',
+        f"rows={len(student_rows)}; enrollment_order={enrollment_order or 'all'}"
+    )
+    payload = build_moodle_students_csv(
+        student_rows,
+        include_cohort2=are_course_groups_enabled(),
+    )
+    return send_file(
+        io.BytesIO(payload),
+        as_attachment=True,
+        download_name='students_moodle.csv',
+        mimetype='text/csv; charset=utf-8',
+    )
+
 @login_required
 def download_expelled_students():
     student_rows = get_all_students(

@@ -14,6 +14,7 @@ function fixture(cohorts = ['26ЛД-9И-1']) {
   form.dataset = { liveSearch: '#results' };
   form.action = 'http://localhost/students_list';
   const exportLink = { href: 'http://localhost/students/download' };
+  const csvExportLink = { href: 'http://localhost/students/download/moodle-csv' };
   const sortLink = { href: 'http://localhost/students_list?order_by=lastname&order_dir=desc' };
   const target = {
     children: ['original'],
@@ -21,7 +22,7 @@ function fixture(cohorts = ['26ЛД-9И-1']) {
     replaceChildren(...nodes) { this.children = nodes; },
     closest: () => null,
   };
-  form.querySelectorAll = selector => selector === '[data-live-search-export]' ? [exportLink] : [input];
+  form.querySelectorAll = selector => selector === '[data-live-search-export]' ? [exportLink, csvExportLink] : [input];
   form.after = () => {};
   document.querySelectorAll = () => [form];
   document.querySelector = () => target;
@@ -41,7 +42,7 @@ function fixture(cohorts = ['26ЛД-9И-1']) {
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../../static/js/live-search.js'), 'utf8'), context);
   document.dispatchEvent(new Event('DOMContentLoaded'));
-  return { input, form, target, exportLink, sortLink, requests, window,
+  return { input, form, target, exportLink, csvExportLink, sortLink, requests, window,
     url: () => currentURL,
     flush: () => { for (const run of timers) { timers.delete(run); run(); } },
     type: value => { input.value = value; input.dispatchEvent(new Event('input')); },
@@ -56,9 +57,10 @@ test('group checkbox changes preserve every selected group in list, sorting and 
   Object.defineProperty(change, 'target', { value: { tagName: 'INPUT', name: 'cohort' } });
   page.form.dispatchEvent(change);
   assert.equal(page.requests.length, 1);
-  for (const url of [page.requests[0].url, page.exportLink.href, page.sortLink.href]) {
+  for (const url of [page.requests[0].url, page.exportLink.href, page.csvExportLink.href, page.sortLink.href]) {
     assert.deepEqual(new URL(url).searchParams.getAll('cohort'), groups);
   }
+  assert.equal(new URL(page.csvExportLink.href).pathname, '/students/download/moodle-csv');
 });
 
 test('list replaces only results, preserving input, filters, sort and export', async () => {

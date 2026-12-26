@@ -15,6 +15,7 @@ ROUTES: tuple[RouteSpec, ...] = (
     RouteSpec("/students/expelled", "expelled_students"),
     RouteSpec("/api/students/migration-calendar", "students_migration_calendar"),
     RouteSpec("/students/download", "download_students"),
+    RouteSpec("/students/download/moodle-csv", "download_students_moodle_csv"),
     RouteSpec("/students/expelled/download", "download_expelled_students"),
     RouteSpec("/api/student-transfer/groups", "student_transfer_campaign_groups"),
     RouteSpec("/edit_student/<username>", "edit_student", ("GET", "POST")),
