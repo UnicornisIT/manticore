@@ -1,5 +1,10 @@
 .students-filter {
         margin-bottom: 18px;
+        padding: 13px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--bg-surface);
+        box-shadow: var(--shadow-sm);
     }
     .students-filter-row {
         display: flex;

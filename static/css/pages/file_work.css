@@ -26,6 +26,14 @@
     }
     .upload-section {
         margin-bottom: 32px;
+        padding: 20px 24px;
+        border: 1px solid var(--border);
+    }
+    .upload-section > :first-child {
+        margin-top: 0;
+    }
+    .upload-section > :last-child {
+        margin-bottom: 0;
     }
     .upload-section + .upload-section {
         margin-top: 32px;
@@ -381,6 +389,9 @@
         max-width: 100%;
     }
     @media (max-width: 640px) {
+        .upload-section {
+            padding: 16px;
+        }
         .upload-row .btn {
             width: 100%;
         }

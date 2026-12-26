@@ -26,6 +26,7 @@
       .release-notes pre { padding:12px; overflow:auto; border-radius:6px; background:var(--bg-canvas, Canvas); white-space:pre; }
       .release-notes pre code { padding:0; } .release-notes blockquote { margin:12px 0; padding-left:12px; border-left:3px solid var(--accent, #315de6); color:var(--text-secondary, CanvasText); }
       .release-notes hr { border:0; border-top:1px solid var(--border, #ccd3dc); margin:16px 0; }
+      .desktop-update-notice .desktop-update-notice-actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:16px; }
     `;
     document.head.append(style);
   }
@@ -157,9 +158,11 @@
       notice.className = 'settings-card desktop-update-notice'; notice.setAttribute('role', 'status');
       Object.assign(notice.style, {position:'fixed', bottom:'20px', right:'20px', zIndex:'10000', maxWidth:'420px', padding:'18px', background:'Canvas', color:'CanvasText', border:'1px solid ButtonBorder', borderRadius:'12px'});
       const text = document.createElement('p'); text.textContent = `Доступно обновление Manticore ${value.version}`;
-      const details = document.createElement('button'); details.className = 'btn btn-secondary'; details.textContent = 'Скачать обновление';
-      const close = document.createElement('button'); close.className = 'btn btn-secondary'; close.textContent = 'Позже'; close.addEventListener('click', () => notice.remove());
-      notice.append(text, details, close); document.body.append(notice);
+      const actions = document.createElement('div'); actions.className = 'settings-actions desktop-update-notice-actions';
+      const details = document.createElement('button'); details.type = 'button'; details.className = 'btn btn-secondary'; details.textContent = 'Скачать обновление';
+      const close = document.createElement('button'); close.type = 'button'; close.className = 'btn btn-secondary'; close.textContent = 'Позже'; close.addEventListener('click', () => notice.remove());
+      actions.append(details, close);
+      notice.append(text, actions); document.body.append(notice);
     }
     // A bundled notification works even with an older remote Manticore server.
     const notice = document.querySelector('.desktop-update-notice');

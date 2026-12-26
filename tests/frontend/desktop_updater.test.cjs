@@ -142,3 +142,115 @@ test('release notes escape HTML, reject executable links and isolate both channe
   assert.match(html, /&lt;script&gt;/);
   assert.match(html, /&quot;onclick=&quot;/);
 });
+
+test('floating update notice groups action buttons with spacing below release notes', async () => {
+  function matches(el, selector) {
+    if (!el || !selector) return false;
+    if (selector === '[data-release-notes]') return el.attrs['data-release-notes'] !== undefined;
+    if (selector.startsWith('.')) return (el.className || '').split(/\s+/).includes(selector.slice(1));
+    return el.tagName === selector.toLowerCase();
+  }
+  function makeElement(tagName) {
+    const el = {
+      tagName: tagName.toLowerCase(),
+      className: '',
+      textContent: '',
+      innerHTML: '',
+      style: {},
+      dataset: {},
+      attrs: {},
+      events: {},
+      children: [],
+      parentElement: null,
+      hidden: false,
+      disabled: false,
+      setAttribute(name, value) { this.attrs[name] = value; },
+      addEventListener(name, handler) { this.events[name] = handler; },
+      append(...items) {
+        for (const item of items) {
+          item.parentElement = this;
+          this.children.push(item);
+        }
+      },
+      after(...items) {
+        if (!this.parentElement) return;
+        const idx = this.parentElement.children.indexOf(this);
+        for (const item of items) item.parentElement = this.parentElement;
+        this.parentElement.children.splice(idx + 1, 0, ...items);
+      },
+      remove() {
+        if (!this.parentElement) return;
+        this.parentElement.children = this.parentElement.children.filter(child => child !== this);
+        this.parentElement = null;
+      },
+      querySelector(selector) {
+        for (const child of this.children) {
+          if (matches(child, selector)) return child;
+          const nested = child.querySelector(selector);
+          if (nested) return nested;
+        }
+        return null;
+      },
+    };
+    return el;
+  }
+
+  const head = makeElement('head');
+  const body = makeElement('body');
+  const calls = [];
+  const callbacks = [];
+  const state = {state:'available', current_version:'0.1.3', version:'0.1.4', notes:'## Changes\n\n- Spacing fix'};
+  const api = {
+    get_update_status: async () => state,
+    download_update: async () => { calls.push('download_update'); return state; },
+  };
+  const document = {
+    head,
+    body,
+    createElement: makeElement,
+    querySelector: selector => {
+      if (selector === '[data-desktop-settings]') return null;
+      return body.querySelector(selector);
+    },
+  };
+  const context = {
+    window: {pywebview: {api}, addEventListener() {}},
+    document,
+    setTimeout: fn => { callbacks.push(fn); return callbacks.length; },
+    clearTimeout() {},
+  };
+  vm.runInNewContext(source, context);
+
+  const styleEl = head.children.find(child => child.tagName === 'style');
+  assert.ok(styleEl);
+  assert.match(styleEl.textContent, /\.desktop-update-notice\s+\.desktop-update-notice-actions\s*\{[^}]*display:\s*flex[^}]*gap:\s*10px[^}]*margin-top:\s*16px/);
+
+  await callbacks.shift()(); await new Promise(setImmediate);
+
+  const notice = body.querySelector('.desktop-update-notice');
+  assert.ok(notice);
+  assert.equal(notice.tagName, 'aside');
+  assert.equal(notice.className, 'settings-card desktop-update-notice');
+  assert.equal(notice.children.length, 3);
+  assert.equal(notice.children[0].tagName, 'p');
+  assert.equal(notice.children[1].tagName, 'section');
+  assert.equal(notice.children[1].className, 'release-notes');
+  const actions = notice.children[2];
+  assert.equal(actions.tagName, 'div');
+  assert.equal(actions.className, 'settings-actions desktop-update-notice-actions');
+  assert.equal(actions.children.length, 2);
+
+  const [downloadBtn, closeBtn] = actions.children;
+  assert.equal(downloadBtn.tagName, 'button');
+  assert.equal(downloadBtn.type, 'button');
+  assert.equal(downloadBtn.textContent, 'Скачать обновление');
+  assert.equal(closeBtn.tagName, 'button');
+  assert.equal(closeBtn.type, 'button');
+  assert.equal(closeBtn.textContent, 'Позже');
+
+  await downloadBtn.onclick(); await new Promise(setImmediate);
+  assert.deepEqual(calls, ['download_update']);
+
+  closeBtn.events.click();
+  assert.equal(body.querySelector('.desktop-update-notice'), null);
+});
