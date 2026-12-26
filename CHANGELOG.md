@@ -7,6 +7,27 @@
 
 Изменений пока нет.
 
+## [0.1.5] - 2026-12-26
+
+Подробности — в [заметках к выпуску](docs/releases/v0.1.5.md).
+
+### Added
+
+- На странице списка студентов добавлена кнопка **«Экспорт CSV (Moodle)»** (`/students/download/moodle-csv`): файл `students_moodle.csv` формируется в кодировке UTF-8 без BOM с разделителем `;`, столбцами `username;email;firstname;lastname;cohort1;cohort2;idnumber` (без `password`, `idnumber = cohort1`, `cohort2` опускается при отключённых глобальных группах курса), сохраняет студентов с пустым email и учитывает все текущие фильтры и сортировку.
+- Добавлена плавная анимация раскрытия и сворачивания аккордеонов `.docs-details` (включая «Частые вопросы» и «Условия успешного переноса») с учётом `prefers-reduced-motion`.
+
+### Changed
+
+- Полностью переработана встроенная документация (`/documentation`): двухколоночный макет с лёгким правым sticky-оглавлением «Содержание» (без двойного сайдбара), компактный заголовок с поиском и цепочкой из 4 этапов вместо декоративной орбиты, полная работа на `tokens.css` без `!important`-переопределений в `modern.css`.
+- Актуализированы встроенная документация (`/documentation`) и руководства `docs/file-formats.md`, `docs/roles.md`, `docs/desktop-updates.md` (описание Moodle CSV, DOCX-сверки контингента, множественных фильтров, переводов `25/25`, отчисления/восстановления, поиска `Ctrl+K`, Windows Desktop и проверок качества).
+
+### Fixed
+
+- В уведомлении об обновлении Windows Desktop (`static/js/desktop-updater.js`) добавлены отступы между кнопками «Скачать обновление» / «Позже» и описанием релиза.
+- Добавлены внутренние отступы и рамки в `.upload-section` («Работа с файлами») и `.students-filter` (`/students`), а также базовое `:where(.upload-section, .admin-section, .form-section, .card)` в `modern.css`.
+- Исправлены нулевые отступы у иконочных ссылок «Документация» и «Управление» в боковом меню (`.main-nav .nav-icon-link`).
+- Исправлен перехват прокрутки страницы вызовом `scrollIntoView()` в `static/documentation.js`: активный раздел теперь отслеживается пассивным обработчиком `scroll` + `requestAnimationFrame`.
+
 ## [0.1.4] - 2026-12-17
 
 Подробности — в [заметках к выпуску](docs/releases/v0.1.4.md).
@@ -113,7 +134,8 @@
   студента, проверка email и DNS-кэш.
 - Усилена безопасность миграций SQLite, резервного копирования и обновлений.
 
-[Unreleased]: https://github.com/UnicornisIT/manticore/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/UnicornisIT/manticore/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/UnicornisIT/manticore/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/UnicornisIT/manticore/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/UnicornisIT/manticore/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/UnicornisIT/manticore/compare/v0.1.1...v0.1.2
