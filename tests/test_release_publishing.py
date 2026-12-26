@@ -118,7 +118,7 @@ class ReleasePublishingTests(unittest.TestCase):
         stage = workflow.split('      - name: Stage and verify release, then publish to its channel\n', 1)[1]
         cls.script = textwrap.dedent(stage.split('        run: |\n', 1)[1].split('      - name:', 1)[0])
 
-    def run_release(self, mode='reuse', version='0.0.3-alpha'):
+    def run_release(self, mode='reuse', version='0.0.3-alpha', notes_text=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             assets = root / 'dist/installer'
@@ -136,6 +136,10 @@ class ReleasePublishingTests(unittest.TestCase):
             (assets / 'desktop-update.json').write_text(json.dumps(metadata))
             (assets / 'SHA256SUMS.txt').write_text(f'{digest}  {installer}\n' if mode != 'local_sums' else 'wrong')
             (root / 'VERSION').write_text(version)
+            if notes_text is not None:
+                notes_path = root / 'docs/releases' / f'v{version}.md'
+                notes_path.parent.mkdir(parents=True, exist_ok=True)
+                notes_path.write_text(notes_text, encoding='utf-8')
             (root / 'state.json').write_text(json.dumps(dict(mode=mode, tag=f'v{version}', installer=installer, calls=[], views=0)))
             (root / 'fake_gh.py').write_text(FAKE_GH)
             # A native subprocess produces real stdout/stderr and LASTEXITCODE.
@@ -204,3 +208,25 @@ class ReleasePublishingTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(calls[-1][:2], ['release', 'edit'])
         self.assertNotIn('Release publish: PASS', result.stdout)
+
+    def test_create_uses_release_notes_file_when_present(self):
+        result, calls = self.run_release(
+            'new',
+            '0.0.3',
+            notes_text='# Manticore v0.0.3\n\nИзменения.\n',
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        create_call = next(c for c in calls if c[:2] == ['release', 'create'])
+        self.assertIn('--title', create_call)
+        self.assertEqual(create_call[create_call.index('--title') + 1], 'Release v0.0.3')
+        self.assertIn('--notes-file', create_call)
+        self.assertEqual(create_call[create_call.index('--notes-file') + 1], 'docs/releases/v0.0.3.md')
+        self.assertNotIn('--generate-notes', create_call)
+
+        fallback_result, fallback_calls = self.run_release('new', '0.0.3')
+        self.assertEqual(fallback_result.returncode, 0, fallback_result.stdout + fallback_result.stderr)
+        fallback_create = next(c for c in fallback_calls if c[:2] == ['release', 'create'])
+        self.assertIn('--generate-notes', fallback_create)
+        self.assertIn('--title', fallback_create)
+        self.assertEqual(fallback_create[fallback_create.index('--title') + 1], 'v0.0.3')
+        self.assertNotIn('--notes-file', fallback_create)

@@ -271,7 +271,12 @@ jobs:
           } else {
             if ((Get-Content -LiteralPath $lookupError -Raw).Trim() -cne 'release not found') { throw 'Release lookup failed (authentication, permissions, network or API error); draft creation stopped' }
             Write-Host 'Release draft found: no'
-            gh release create $tag --repo $env:GH_REPO --draft --verify-tag --generate-notes --title $tag
+            $notesFile = "docs/releases/$tag.md"
+            if (Test-Path -LiteralPath $notesFile -PathType Leaf) {
+              gh release create $tag --repo $env:GH_REPO --draft --verify-tag --title "Release $tag" --notes-file $notesFile
+            } else {
+              gh release create $tag --repo $env:GH_REPO --draft --verify-tag --generate-notes --title $tag
+            }
             if ($LASTEXITCODE -ne 0) { throw 'Could not create release draft' }
             $release = Read-Draft
           }
