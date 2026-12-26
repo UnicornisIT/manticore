@@ -74,4 +74,7 @@ jobs:
       - name: Аудит requirements-prod.lock
         run: pip-audit -r requirements-prod.lock --no-deps --disable-pip --progress-spinner off
       - name: Аудит requirements-desktop.lock
-        run: pip-audit -r requirements-desktop.lock --no-deps --disable-pip --progress-spinner off
+        # Temporary exception for CVE-2026-137940 (Pillow 13.0.0): no upstream fix yet;
+        # Pillow only opens bundled desktop/manticore.ico for pystray.
+        # Owner: @UnicornisIT. Review/remove by 2027-02-01 or once Pillow > 13.0.0 ships.
+        run: pip-audit -r requirements-desktop.lock --no-deps --disable-pip --progress-spinner off --ignore-vuln CVE-2026-137940
