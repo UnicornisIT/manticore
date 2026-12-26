@@ -22,7 +22,7 @@ pycparser==3.0
 pyinstaller==6.22.2
 pyinstaller-hooks-contrib==2026.7
 pystray==0.19.5
-pypdf==6.21.4
+pypdf==7.2.0
 python-dateutil==2.9.0.post0
 python-docx==1.2.0
 python-dotenv==1.2.3
