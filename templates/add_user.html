@@ -14,10 +14,17 @@
                 <input type="text" id="username" name="username" required autocomplete="username">
             </div>
             <div class="user-form-field">
-                <label for="password">Пароль</label>
-                <input type="password" id="password" name="password" autocomplete="new-password" minlength="8" required>
-                <p class="user-form-help">Минимум 8 символов. Пароль будет сохранен как хеш.</p>
+                <label for="password">Пароль{% if oidc_enabled %} (необязательно для входа только через SSO){% endif %}</label>
+                <input type="password" id="password" name="password" autocomplete="new-password" minlength="8" {% if not oidc_enabled %}required{% endif %}>
+                <p class="user-form-help">{% if oidc_enabled %}Оставьте пустым, если пользователь должен входить только через единый вход (SSO).{% else %}Минимум 8 символов. Пароль будет сохранен как хеш.{% endif %}</p>
             </div>
+            {% if oidc_enabled %}
+            <div class="user-form-field">
+                <label for="oidc_subject">OIDC Subject (sub, необязательно)</label>
+                <input type="text" id="oidc_subject" name="oidc_subject" maxlength="255" placeholder="Идентификатор пользователя в IdP">
+                <p class="user-form-help">При указании будет создана явная привязка к настроенному поставщику SSO.</p>
+            </div>
+            {% endif %}
             <div class="user-form-field">
                 <label for="fio">ФИО</label>
                 <input type="text" id="fio" name="fio" required autocomplete="name">

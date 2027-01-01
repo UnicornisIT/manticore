@@ -34,7 +34,50 @@ def create_schema_version_ledger(connection: sqlite3.Connection) -> None:
     )
 
 
-MIGRATIONS = (Migration(6, "create_schema_version_ledger", create_schema_version_ledger),)
+def create_oidc_identities_and_user_session_controls(connection: sqlite3.Connection) -> None:
+    """Add OIDC identity bindings and immediate session revocation columns."""
+    users_table = connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'"
+    ).fetchone()
+    if users_table is not None:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(users)")}
+        if "is_active" not in columns:
+            connection.execute(
+                "ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1"
+            )
+        if "session_version" not in columns:
+            connection.execute(
+                "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1"
+            )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS oidc_identities (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            issuer TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            preferred_username TEXT,
+            linked_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+            linked_by TEXT,
+            last_login_at TEXT,
+            UNIQUE(issuer, subject),
+            UNIQUE(user_id, issuer)
+        )
+        """
+    )
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_oidc_identities_user_id ON oidc_identities (user_id)"
+    )
+
+
+MIGRATIONS = (
+    Migration(6, "create_schema_version_ledger", create_schema_version_ledger),
+    Migration(
+        7,
+        "add_oidc_identities_and_user_session_controls",
+        create_oidc_identities_and_user_session_controls,
+    ),
+)
 
 
 def record_schema_version(

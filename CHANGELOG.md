@@ -5,7 +5,18 @@
 
 ## [Unreleased]
 
-Изменений пока нет.
+### Added
+
+- Добавлен серверный единый вход (OIDC SSO: Authorization Code + PKCE S256, `RS256`/`ES256`/`PS256`, RP-Initiated Logout, опциональный Back-Channel Logout, `Authlib>=1.6,<2.0` и `requests>=2.32,<3.0`) с режимами `MANTICORE_AUTH_MODE=local|hybrid|oidc_required`, отдельным cookie `manticore_session` и аварийным режимом Break-Glass (`/auth/emergency-login`, выключен по умолчанию).
+- Добавлена миграция SQLite `v6 -> v7` (`oidc_identities`, `users.is_active`, `users.session_version`) без изменения бизнес-таблиц и интерфейс ручной привязки/отвязки OIDC и завершения сессий в карточке пользователя.
+
+### Changed
+
+- Выход переведён на `POST /logout` с CSRF-токеном; `login_required`, `admin_required` и `role_required` перепроверяют `approved=1`, `is_active=1` и `session_version` в SQLite на каждый HTTP-запрос.
+
+### Removed
+
+- Удалён устаревший декоратор `vaanedain_required` и жёсткая проверка имени пользователя в шаблоне администрирования.
 
 ## [0.1.5] - 2026-12-26
 
