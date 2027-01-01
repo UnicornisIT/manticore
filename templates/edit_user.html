@@ -33,11 +33,83 @@
                     <option value="0" {% if user[3] == 0 %}selected{% endif %}>Ожидает</option>
                 </select>
             </div>
+            <div class="user-form-field">
+                <label for="is_active">Доступ</label>
+                <select id="is_active" name="is_active">
+                    <option value="1" {% if user[4] == 1 %}selected{% endif %}>Активен</option>
+                    <option value="0" {% if user[4] == 0 %}selected{% endif %}>Отключён</option>
+                </select>
+                <p class="user-form-help">При отключении все активные сессии пользователя немедленно завершаются.</p>
+            </div>
             <div class="user-form-actions">
                 <button type="submit" class="btn">Сохранить</button>
                 <a href="{{ url_for('management', _anchor='administration') }}" class="btn btn-danger">Отмена</a>
             </div>
         </div>
     </form>
+
+    <section class="user-form-card" aria-labelledby="oidc-sessions-title" style="margin-top: 20px;">
+        <h3 id="oidc-sessions-title">Активные сессии</h3>
+        <p class="user-form-help">Текущая версия сессии: {{ user[5] }}.</p>
+        <form method="post" action="{{ url_for('revoke_user_sessions', user_id=user[0]) }}" style="margin-top: 10px;">
+            {% include "_csrf_field.html" %}
+            <button type="submit" class="btn btn-secondary" data-confirm="Завершить все активные сессии этого пользователя?">Завершить все сессии</button>
+        </form>
+    </section>
+
+    <section class="user-form-card" aria-labelledby="oidc-bindings-title" style="margin-top: 20px;">
+        <h3 id="oidc-bindings-title">Привязки единого входа (OIDC SSO)</h3>
+        <p class="user-form-help">Сопоставление выполняется строго по паре (issuer, subject). Автоматическая привязка по логину или email отключена.</p>
+        {% if oidc_identities %}
+        <div class="admin-users-table-wrap" style="margin-top: 12px;">
+            <table class="admin-users-table">
+                <tr>
+                    <th>Issuer</th>
+                    <th>Subject (sub)</th>
+                    <th>Логин IdP</th>
+                    <th>Последний вход</th>
+                    <th>Действие</th>
+                </tr>
+                {% for identity in oidc_identities %}
+                <tr>
+                    <td>{{ identity.issuer }}</td>
+                    <td><code>{{ identity.subject }}</code></td>
+                    <td>{{ identity.preferred_username or '-' }}</td>
+                    <td>{{ identity.last_login_at or '-' }}</td>
+                    <td>
+                        <form method="post" action="{{ url_for('unlink_user_oidc', user_id=user[0]) }}">
+                            {% include "_csrf_field.html" %}
+                            <input type="hidden" name="identity_id" value="{{ identity.id }}">
+                            <button type="submit" class="btn btn-danger btn-small" data-confirm="Отвязать этот идентификатор SSO и завершить активные сессии пользователя?">Отвязать</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </table>
+        </div>
+        {% else %}
+        <p class="user-form-help" style="margin-top: 8px;">Привязки SSO пока отсутствуют.</p>
+        {% endif %}
+        <form method="post" action="{{ url_for('link_user_oidc', user_id=user[0]) }}" style="margin-top: 16px;">
+            {% include "_csrf_field.html" %}
+            <div class="user-form-fields">
+                <div class="user-form-field">
+                    <label for="oidc_issuer">Issuer</label>
+                    <input type="url" id="oidc_issuer" name="issuer" value="{{ default_oidc_issuer }}" placeholder="https://sso.example.org/realms/college" required>
+                </div>
+                <div class="user-form-field">
+                    <label for="oidc_subject">Subject (sub)</label>
+                    <input type="text" id="oidc_subject" name="subject" maxlength="255" required placeholder="Устойчивый идентификатор пользователя в IdP">
+                </div>
+                <div class="user-form-field">
+                    <label for="oidc_preferred_username">Логин в IdP (необязательно)</label>
+                    <input type="text" id="oidc_preferred_username" name="preferred_username" maxlength="150">
+                </div>
+                <div class="user-form-actions">
+                    <button type="submit" class="btn">Привязать SSO</button>
+                </div>
+            </div>
+        </form>
+    </section>
 </div>
 {% endblock %}

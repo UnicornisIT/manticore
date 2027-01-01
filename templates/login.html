@@ -5,19 +5,10 @@
 {% endblock %}
 {% block content %}
 <div class="login-page">
-    <form method="post" class="login-card" data-login-form>
+    <div class="login-card">
         <img src="{{ url_for('static', filename='images/manticore-logo.png') }}" alt="Manticore" class="login-logo logo-light">
         <img src="{{ url_for('static', filename='images/manticore-logo-dark.png') }}" alt="Manticore" class="login-logo logo-dark">
         <p class="login-subtitle">Система управления приёмной кампанией</p>
-        {% include "_csrf_field.html" %}
-        <div class="login-field">
-            <label for="username">Логин</label>
-            <input type="text" id="username" name="username" value="{{ username|default('', true) }}" required autocomplete="username">
-        </div>
-        <div class="login-field">
-            <label for="password">Пароль</label>
-            <input type="password" id="password" name="password" required autocomplete="current-password">
-        </div>
         {% with messages = get_flashed_messages(with_categories=true) %}
           {% if messages %}
             {% for category, message in messages %}
@@ -25,11 +16,29 @@
             {% endfor %}
           {% endif %}
         {% endwith %}
-        <div class="login-actions">
-            <button type="submit" class="btn" data-login-submit>Войти</button>
-            <a href="{{ url_for('register') }}" class="btn login-btn-secondary">Регистрация</a>
+        {% if oidc_enabled %}
+        <div class="login-actions login-sso-actions">
+            <a href="{{ url_for('oidc_login') }}" class="btn" data-sso-login>Войти через единый вход (SSO)</a>
         </div>
-    </form>
+        {% endif %}
+        {% if local_login_allowed %}
+        <form method="post" data-login-form>
+            {% include "_csrf_field.html" %}
+            <div class="login-field">
+                <label for="username">Логин</label>
+                <input type="text" id="username" name="username" value="{{ username|default('', true) }}" required autocomplete="username">
+            </div>
+            <div class="login-field">
+                <label for="password">Пароль</label>
+                <input type="password" id="password" name="password" required autocomplete="current-password">
+            </div>
+            <div class="login-actions">
+                <button type="submit" class="btn" data-login-submit>Войти</button>
+                <a href="{{ url_for('register') }}" class="btn login-btn-secondary">Регистрация</a>
+            </div>
+        </form>
+        {% endif %}
+    </div>
 </div>
 <script>
     const loginForm = document.querySelector('[data-login-form]');

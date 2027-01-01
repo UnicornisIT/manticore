@@ -14,15 +14,16 @@ from pathlib import Path
 from db.migrations import apply_schema_migrations, record_schema_version
 
 
-CURRENT_SCHEMA_VERSION = 6
+CURRENT_SCHEMA_VERSION = 7
 SCHEMA_INTRODUCED_IN = {
     2: "0.0.9-alpha",
     3: "0.1.0-alpha",
     4: "0.1.1",
     5: "0.1.3",
     6: "0.1.3",
+    7: "0.1.6",
 }
-SCHEMA_VERSION_FLOOR = 6
+SCHEMA_VERSION_FLOOR = 7
 if CURRENT_SCHEMA_VERSION < SCHEMA_VERSION_FLOOR:
     raise RuntimeError("CURRENT_SCHEMA_VERSION must never be lower than the released schema floor.")
 if CURRENT_SCHEMA_VERSION != SCHEMA_VERSION_FLOOR:

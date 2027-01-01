@@ -543,17 +543,25 @@ class ManticoreAppTests(unittest.TestCase):
                 ('student001', 'cron', 'student@example.test', 'Петр', 'Петров', '26ФМ-11-1')
             )
 
+        with sqlite3.connect(manticore.DB_PATH) as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO users (username, password, role, approved, is_active, session_version) VALUES ('assistant', '!test', 'assistant', 1, 1, 1)"
+            )
         client = manticore.app.test_client()
         with client.session_transaction() as session:
             session['user'] = 'assistant'
             session['role'] = 'assistant'
 
-        response = client.get('/students_list')
-        body = response.get_data(as_text=True)
+        try:
+            response = client.get('/students_list')
+            body = response.get_data(as_text=True)
 
-        self.assertEqual(response.status_code, 200)
-        self.assertNotIn('>cron<', body)
-        self.assertIn('••••••', body)
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn('>cron<', body)
+            self.assertIn('••••••', body)
+        finally:
+            with sqlite3.connect(manticore.DB_PATH) as conn:
+                conn.execute("DELETE FROM users WHERE username='assistant'")
 
     def test_documentation_is_public_read_only_and_keeps_private_routes_protected(self):
         client = manticore.app.test_client()
@@ -605,19 +613,27 @@ class ManticoreAppTests(unittest.TestCase):
                 self.assertEqual(asset_response.status_code, 200)
                 self.assertNotIn('text/html', asset_response.content_type)
 
-        self.login_session(client, username='viewer', role='viewer')
-        response = client.get('/documentation')
-        body = response.get_data(as_text=True)
+        with sqlite3.connect(manticore.DB_PATH) as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO users (username, password, role, approved, is_active, session_version) VALUES ('viewer', '!test', 'viewer', 1, 1, 1)"
+            )
+        try:
+            self.login_session(client, username='viewer', role='viewer')
+            response = client.get('/documentation')
+            body = response.get_data(as_text=True)
 
-        self.assertEqual(response.status_code, 200)
-        self.assertIn('Как работает', body)
-        self.assertIn('Путь одной приёмной кампании', body)
-        self.assertIn('Снимки сделаны на изолированном тестовом стенде', body)
-        self.assertIn('dashboard-test-stand.png', body)
-        self.assertIn('Форматы файлов', body)
-        self.assertIn('documentation.css', body)
-        self.assertIn('documentation.js', body)
-        self.assertIn('href="/">Вернуться в Manticore</a>', body)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('Как работает', body)
+            self.assertIn('Путь одной приёмной кампании', body)
+            self.assertIn('Снимки сделаны на изолированном тестовом стенде', body)
+            self.assertIn('dashboard-test-stand.png', body)
+            self.assertIn('Форматы файлов', body)
+            self.assertIn('documentation.css', body)
+            self.assertIn('documentation.js', body)
+            self.assertIn('href="/">Вернуться в Manticore</a>', body)
+        finally:
+            with sqlite3.connect(manticore.DB_PATH) as conn:
+                conn.execute("DELETE FROM users WHERE username='viewer'")
 
     def test_abiturients_sort_links_keep_current_filters(self):
         with sqlite3.connect(manticore.DB_PATH) as conn:
@@ -1501,6 +1517,15 @@ class ManticoreAppTests(unittest.TestCase):
                 # A stale/tampered session role must never expose administrative UI.
                 self.login_session(client, username='management_test_user', role='admin')
                 response = client.get('/management#administration')
+                if approved == 0:
+                    # Unapproved accounts are immediately denied on every protected route.
+                    self.assertEqual(response.status_code, 302)
+                    self.assertEqual(response.headers['Location'], '/login')
+                    for path in ['/management/administration', '/admin_panel', '/admin/app-update/status', '/admin/desktop-release/status']:
+                        denied = client.get(path)
+                        self.assertEqual(denied.status_code, 302)
+                        self.assertEqual(denied.headers['Location'], '/login')
+                    continue
                 self.assertEqual(response.status_code, 200)
                 body = response.get_data(as_text=True)
                 self.assertIn('id="settings"', body)
@@ -1932,11 +1957,19 @@ class ManticoreAppTests(unittest.TestCase):
                 self.assertEqual(context['dashboard']['ready_to_students'], 2)
                 _, result = page(links[3])
                 self.assertEqual(len(result['candidates']), 2)
-                self.login_session(client, role='viewer')
-                body, _ = page('/?campaign_year=' + year)
-                groups_link = unescape(re.findall(r'class="metric metric-link" href="([^"]+)"', body)[6])
-                self.assertEqual(urlsplit(groups_link).fragment, 'dashboard-groups')
-                page(groups_link)
+                with sqlite3.connect(manticore.DB_PATH) as conn:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO users (username, password, role, approved, is_active, session_version) VALUES ('viewer', '!test', 'viewer', 1, 1, 1)"
+                    )
+                try:
+                    self.login_session(client, username='viewer', role='viewer')
+                    body, _ = page('/?campaign_year=' + year)
+                    groups_link = unescape(re.findall(r'class="metric metric-link" href="([^"]+)"', body)[6])
+                    self.assertEqual(urlsplit(groups_link).fragment, 'dashboard-groups')
+                    page(groups_link)
+                finally:
+                    with sqlite3.connect(manticore.DB_PATH) as conn:
+                        conn.execute("DELETE FROM users WHERE username='viewer'")
                 self.login_session(client)
 
     def test_dashboard_search_and_person_card_render(self):
@@ -4542,22 +4575,30 @@ class ManticoreAppTests(unittest.TestCase):
                 ('student010', 'cron', 'student010@example.test', 'Петр', 'Петров', '26ФМ-11-1', 'ФМ-11', '2026')
             )
 
+        with sqlite3.connect(manticore.DB_PATH) as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO users (username, password, role, approved, is_active, session_version) VALUES ('viewer', '!test', 'viewer', 1, 1, 1)"
+            )
         client = manticore.app.test_client()
-        self.login_session(client, username='viewer', role='viewer')
-        card_response = client.get('/person/student/student010')
-        export_response = client.get('/students/download')
+        try:
+            self.login_session(client, username='viewer', role='viewer')
+            card_response = client.get('/person/student/student010')
+            export_response = client.get('/students/download')
 
-        self.assertEqual(card_response.status_code, 200)
-        card_body = card_response.get_data(as_text=True)
-        self.assertNotIn('>cron<', card_body)
-        self.assertIn('Скрыт для безопасности', card_body)
-        self.assertIn('Глобальная группа курса', card_body)
-        self.assertIn('ФМ-11', card_body)
-        self.assertEqual(export_response.status_code, 200)
-        exported = pd.read_excel(io.BytesIO(export_response.data))
-        self.assertEqual(exported.loc[0, 'password'], '******')
-        self.assertIn('cohort2', exported.columns)
-        self.assertEqual(exported.loc[0, 'cohort2'], 'ФМ-11')
+            self.assertEqual(card_response.status_code, 200)
+            card_body = card_response.get_data(as_text=True)
+            self.assertNotIn('>cron<', card_body)
+            self.assertIn('Скрыт для безопасности', card_body)
+            self.assertIn('Глобальная группа курса', card_body)
+            self.assertIn('ФМ-11', card_body)
+            self.assertEqual(export_response.status_code, 200)
+            exported = pd.read_excel(io.BytesIO(export_response.data))
+            self.assertEqual(exported.loc[0, 'password'], '******')
+            self.assertIn('cohort2', exported.columns)
+            self.assertEqual(exported.loc[0, 'cohort2'], 'ФМ-11')
+        finally:
+            with sqlite3.connect(manticore.DB_PATH) as conn:
+                conn.execute("DELETE FROM users WHERE username='viewer'")
 
     def test_student_movement_history_handles_empty_and_single_event(self):
         self.assertEqual(manticore.get_student_transfer_orders('history-empty'), [])

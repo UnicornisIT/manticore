@@ -14,6 +14,7 @@ import pandas as pd
 from flask import Flask, render_template, request, send_file, redirect, url_for, session, flash, has_request_context, jsonify
 from urllib.parse import urlparse
 from werkzeug.exceptions import RequestEntityTooLarge
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 import sqlite3
 import io
@@ -27,8 +28,33 @@ from time import time
 import update_app
 import desktop_releases
 from app_metadata import APP_METADATA
-from config import MOODLE_PASSWORD_PLACEHOLDER, load_runtime_config, setting_bool
+from config import (
+    BREAK_GLASS_MIN_PASSWORD_LENGTH,
+    MOODLE_PASSWORD_PLACEHOLDER,
+    load_runtime_config,
+    setting_bool,
+)
+from db.migrations import create_oidc_identities_and_user_session_controls
 from email_validation import ensure_dns_cache_table, validate_email
+from services.oidc import (
+    OIDC_ONLY_PASSWORD_MARKER,
+    OidcIdentityConflictError,
+    bump_session_version_by_oidc_subject,
+    bump_user_session_version,
+    find_user_by_oidc_identity,
+    link_oidc_identity,
+    list_oidc_binding_counts,
+    list_user_oidc_identities,
+    touch_oidc_identity_login,
+    unlink_oidc_identity,
+)
+from services.oidc_client import (
+    OidcClient,
+    OidcError,
+    OidcTokenError,
+    OidcUnavailableError,
+    idp_origin_from_issuer,
+)
 from services.imports import (
     clean_upload_text,
     find_dataframe_column_casefold,
@@ -61,10 +87,29 @@ app.secret_key = RUNTIME_CONFIG.secret_key
 MAX_UPLOAD_BYTES = RUNTIME_CONFIG.max_content_length
 app.config.update(
     MAX_CONTENT_LENGTH=MAX_UPLOAD_BYTES,
+    SESSION_COOKIE_NAME=RUNTIME_CONFIG.session_cookie_name,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE=RUNTIME_CONFIG.session_cookie_samesite,
     SESSION_COOKIE_SECURE=RUNTIME_CONFIG.session_cookie_secure,
 )
+if RUNTIME_CONFIG.trust_proxy_count > 0:
+    app.wsgi_app = ProxyFix(
+        app.wsgi_app,
+        x_for=RUNTIME_CONFIG.trust_proxy_count,
+        x_proto=RUNTIME_CONFIG.trust_proxy_count,
+        x_host=RUNTIME_CONFIG.trust_proxy_count,
+        x_prefix=RUNTIME_CONFIG.trust_proxy_count,
+    )
+_OIDC_CLIENT_INSTANCE = None
+
+
+def get_oidc_client():
+    global _OIDC_CLIENT_INSTANCE
+    if not RUNTIME_CONFIG.oidc_enabled:
+        return None
+    if _OIDC_CLIENT_INSTANCE is None:
+        _OIDC_CLIENT_INSTANCE = OidcClient(RUNTIME_CONFIG)
+    return _OIDC_CLIENT_INSTANCE
 app.config['UPLOAD_FOLDER'] = RUNTIME_CONFIG.upload_folder
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
@@ -1592,6 +1637,10 @@ def inject_template_globals():
         'course_groups_enabled': are_course_groups_enabled(),
         'is_withdrawn_login': is_withdrawn_login,
         'current_endpoint': current_endpoint_name(),
+        'auth_mode': RUNTIME_CONFIG.auth_mode,
+        'oidc_enabled': RUNTIME_CONFIG.oidc_enabled,
+        'local_login_allowed': RUNTIME_CONFIG.auth_mode != 'oidc_required',
+        'break_glass_session': bool(session.get('break_glass')),
     }
 
 def request_uses_https():
@@ -1662,6 +1711,13 @@ def validate_login_csrf_token():
 def protect_post_requests_with_csrf():
     if request.method != 'POST':
         return None
+    endpoint = current_endpoint_name()
+    if endpoint == 'oidc_backchannel_logout':
+        return None
+    if not RUNTIME_CONFIG.break_glass_enabled and endpoint == 'emergency_login':
+        return ('Аварийный вход отключён.', 404)
+    if RUNTIME_CONFIG.auth_mode == 'oidc_required' and endpoint in {'login', 'register'}:
+        return ('Локальный вход отключён. Используйте единый вход (SSO).', 403)
     if validate_csrf_token():
         return None
     refresh_csrf_token()
@@ -1670,7 +1726,9 @@ def protect_post_requests_with_csrf():
 
 SETUP_ALLOWED_ENDPOINTS = {
     'static', 'login', 'logout', 'register', 'change_password', 'login_generation_setup',
-    'documentation', 'desktop_settings', 'management'
+    'documentation', 'desktop_settings', 'management',
+    'oidc_metadata', 'oidc_login', 'oidc_callback', 'oidc_backchannel_logout',
+    'emergency_login',
 }
 
 PASSWORD_CHANGE_ALLOWED_ENDPOINTS = {'static', 'logout', 'change_password'}
@@ -3610,6 +3668,8 @@ def verify_user_password(stored_password, candidate_password):
     if stored_password in (None, '') or candidate_password in (None, ''):
         return False
     stored_password = str(stored_password or '')
+    if stored_password.startswith('!'):
+        return False
     candidate_password = str(candidate_password or '')
     if is_password_hash(stored_password):
         return check_password_hash(stored_password, candidate_password)
@@ -3726,7 +3786,9 @@ def init_db():
                 position TEXT,
                 role TEXT,
                 approved INTEGER DEFAULT 0,
-                must_change_password INTEGER NOT NULL DEFAULT 0
+                must_change_password INTEGER NOT NULL DEFAULT 0,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                session_version INTEGER NOT NULL DEFAULT 1
             )
         ''')
         conn.execute('''
@@ -3738,6 +3800,7 @@ def init_db():
             )
         ''')
         ensure_user_must_change_password_column(conn)
+        create_oidc_identities_and_user_session_controls(conn)
         migrate_user_passwords(conn)
         conn.execute(f'''
             CREATE TABLE IF NOT EXISTS students (
@@ -7486,41 +7549,76 @@ def build_enrollment_order_template():
     output.seek(0)
     return output
 
+def get_authenticated_user(conn=None):
+    """Validate session user against current SQLite approval, active flag, and session_version."""
+    username = session.get('user')
+    if not username:
+        return None
+    raw_session_version = session.get('session_version', 1)
+    try:
+        expected_version = int(raw_session_version)
+    except (TypeError, ValueError):
+        session.clear()
+        return None
+    should_close = conn is None
+    if should_close:
+        conn = sqlite3.connect(DB_PATH)
+    try:
+        row = conn.execute(
+            '''
+            SELECT id, username, role, approved, is_active, session_version, must_change_password
+            FROM users
+            WHERE username=?
+            ''',
+            (username,),
+        ).fetchone()
+    finally:
+        if should_close:
+            conn.close()
+    if not row:
+        session.clear()
+        return None
+    approved = int(row[3] or 0)
+    is_active = int(row[4] if row[4] is not None else 1)
+    db_version = int(row[5] if row[5] is not None else 1)
+    if approved != 1 or is_active != 1 or expected_version != db_version:
+        session.clear()
+        return None
+    role = str(row[2] or 'viewer')
+    session['role'] = role
+    return {
+        'id': int(row[0]),
+        'username': str(row[1]),
+        'role': role,
+        'approved': approved,
+        'is_active': is_active,
+        'session_version': db_version,
+        'must_change_password': bool(row[6]),
+    }
+
+
 def login_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        if 'user' not in session:
+        if get_authenticated_user() is None:
             return redirect(url_for('login'))
         return f(*args, **kwargs)
     return decorated_function
 
 def current_user_is_admin():
     """Use the same database authority for navigation and administrative actions."""
-    if not session.get('user'):
-        return False
-    with sqlite3.connect(DB_PATH) as conn:
-        user = conn.execute(
-            'SELECT role, approved FROM users WHERE username=?', (session['user'],)
-        ).fetchone()
-    return bool(user and user[0] == 'admin' and user[1] == 1)
+    user = get_authenticated_user()
+    return bool(user and user['role'] == 'admin')
 
 
 def admin_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        if 'user' not in session:
+        user = get_authenticated_user()
+        if user is None:
             return redirect(url_for('login'))
-        if not current_user_is_admin():
+        if user['role'] != 'admin':
             flash('Недостаточно прав')
-            return redirect(url_for('index'))
-        return f(*args, **kwargs)
-    return decorated_function
-
-def vaanedain_required(f):
-    @wraps(f)
-    def decorated_function(*args, **kwargs):
-        if 'user' not in session or session['user'] != 'vaanedain':
-            flash('Доступ разрешён только главному администратору!')
             return redirect(url_for('index'))
         return f(*args, **kwargs)
     return decorated_function
@@ -7545,6 +7643,7 @@ def approve_users():
                 conn.execute('UPDATE users SET approved=1 WHERE id=?', (user_id,))
                 log_action('user_approved', 'user', user_id, conn=conn)
             elif action == 'reject':
+                conn.execute('DELETE FROM oidc_identities WHERE user_id=?', (user_id,))
                 conn.execute('DELETE FROM users WHERE id=?', (user_id,))
                 log_action('user_rejected', 'user', user_id, conn=conn)
         cur = conn.execute('SELECT id, username, role FROM users WHERE approved=0')
@@ -9066,18 +9165,16 @@ def role_required(*roles):
     def decorator(f):
         @wraps(f)
         def decorated_function(*args, **kwargs):
-            if 'user' not in session:
+            user = get_authenticated_user()
+            if user is None:
                 return redirect(url_for('login'))
-            with sqlite3.connect(DB_PATH) as conn:
-                cur = conn.execute('SELECT role, approved FROM users WHERE username=?', (session['user'],))
-                user = cur.fetchone()
-                role = user[0] if user else ''
-                role_allowed = role in allowed_roles or role == 'admin'
-                if 'assistant' in allowed_roles and role in {'manager', 'operator'}:
-                    role_allowed = True
-                if not user or not role_allowed or user[1] != 1:
-                    flash('Недостаточно прав')
-                    return redirect(url_for('index'))
+            role = user['role']
+            role_allowed = role in allowed_roles or role == 'admin'
+            if 'assistant' in allowed_roles and role in {'manager', 'operator'}:
+                role_allowed = True
+            if not role_allowed:
+                flash('Недостаточно прав')
+                return redirect(url_for('index'))
             return f(*args, **kwargs)
         return decorated_function
     return decorator
@@ -9660,10 +9757,17 @@ def manual_create():
 
 def login():
     session.pop('user', None)
+    session.pop('user_id', None)
     session.pop('role', None)
+    session.pop('session_version', None)
+    session.pop('auth_method', None)
+    session.pop('break_glass', None)
+    session.pop('oidc_identity_id', None)
     session.pop('must_change_password', None)
     username = ''
     if request.method == 'POST':
+        if RUNTIME_CONFIG.auth_mode == 'oidc_required':
+            return ('Локальный вход отключён. Используйте единый вход (SSO).', 403)
         username = (request.form.get('username') or '').strip()
         password = request.form.get('password') or ''
         if not validate_login_csrf_token():
@@ -9676,7 +9780,7 @@ def login():
             return render_template('login.html', login_csrf_token=get_login_csrf_token(), username=username)
         with sqlite3.connect(DB_PATH) as conn:
             cur = conn.execute(
-                '''SELECT id, password, role, approved, must_change_password
+                '''SELECT id, password, role, approved, must_change_password, is_active, session_version
                    FROM users WHERE username=?''',
                 (username,)
             )
@@ -9684,23 +9788,34 @@ def login():
             password_ok = bool(user and verify_user_password(user[1], password))
             if password_ok and not is_password_hash(user[1]):
                 conn.execute('UPDATE users SET password=? WHERE id=?', (hash_user_password(password), user[0]))
-            if password_ok and user[3] == 1:
+            is_active = int(user[5] if user and user[5] is not None else 1) if user else 0
+            if password_ok and user[3] == 1 and is_active == 1:
                 clear_login_failures(username)
                 session.clear()
                 session['user'] = username
+                session['user_id'] = int(user[0])
                 session['role'] = user[2]
+                session['session_version'] = int(user[6] if user[6] is not None else 1)
+                session['auth_method'] = 'local'
                 session['must_change_password'] = bool(user[4])
                 return redirect(url_for('change_password' if user[4] else 'index'))
+            elif password_ok and is_active != 1:
+                flash('Учётная запись деактивирована.', 'error')
             elif password_ok and user[3] == 0:
                 flash('Ожидайте одобрения администратора.', 'error')
             else:
                 record_login_failure(username)
                 flash('Неверный логин или пароль.', 'error')
+    elif request.args.get('logged_out') == '1':
+        flash('Вы вышли из системы.', 'success')
     return render_template('login.html', login_csrf_token=get_login_csrf_token(), username=username)
 
 
 @login_required
 def change_password():
+    if session.get('auth_method') == 'oidc':
+        flash('Пароль учётной записи управляется службой единого входа (SSO).', 'error')
+        return redirect(url_for('index'), code=303)
     if request.method == 'POST':
         current_password = request.form.get('current_password') or ''
         new_password = request.form.get('new_password') or ''
@@ -9720,9 +9835,17 @@ def change_password():
                 flash('Новый пароль должен отличаться от текущего.', 'error')
             else:
                 conn.execute(
-                    'UPDATE users SET password=?, must_change_password=0 WHERE id=?',
+                    '''
+                    UPDATE users
+                    SET password=?, must_change_password=0,
+                        session_version=COALESCE(session_version, 1) + 1
+                    WHERE id=?
+                    ''',
                     (hash_user_password(new_password), user[0]),
                 )
+                new_version = conn.execute(
+                    'SELECT session_version FROM users WHERE id=?', (user[0],)
+                ).fetchone()[0]
                 log_action(
                     'user_password_changed',
                     'user',
@@ -9730,16 +9853,254 @@ def change_password():
                     'initial_change_completed=true',
                     conn,
                 )
+                session['session_version'] = int(new_version)
                 session['must_change_password'] = False
                 flash('Пароль изменён.', 'success')
                 destination = 'index' if is_login_generation_setup_completed() else 'login_generation_setup'
                 return redirect(url_for(destination), code=303)
     return render_template('change_password.html')
 
+
 def logout():
+    auth_method = session.get('auth_method')
+    username = session.get('user')
+    if username:
+        log_action('auth.logout', 'user', username, f'auth_method={auth_method or "local"}')
     session.clear()
+    if auth_method == 'oidc' and RUNTIME_CONFIG.oidc_enabled:
+        oidc_client = get_oidc_client()
+        if oidc_client is not None:
+            logout_url = oidc_client.build_logout_url()
+            if logout_url:
+                return redirect(logout_url, code=302)
     flash('Вы вышли из системы.', 'success')
-    return redirect(url_for('login'))
+    return redirect(url_for('login'), code=303)
+
+
+def oidc_metadata():
+    response = jsonify({
+        'auth_mode': RUNTIME_CONFIG.auth_mode,
+        'oidc_enabled': RUNTIME_CONFIG.oidc_enabled,
+        'idp_origin': (
+            idp_origin_from_issuer(RUNTIME_CONFIG.oidc_issuer)
+            if RUNTIME_CONFIG.oidc_enabled
+            else None
+        ),
+    })
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+def oidc_login():
+    if not RUNTIME_CONFIG.oidc_enabled:
+        return ('Единый вход (SSO) отключён.', 404)
+    oidc_client = get_oidc_client()
+    if oidc_client is None:
+        return ('Единый вход (SSO) не настроен.', 404)
+    try:
+        auth_request = oidc_client.create_authorization_request()
+    except OidcError:
+        log_action('auth.oidc_login_failed', 'auth', 'oidc', 'reason=discovery_failed')
+        flash('Служба единого входа временно недоступна. Попробуйте позже.', 'error')
+        return render_template(
+            'login.html', login_csrf_token=get_login_csrf_token(), username=''
+        ), 503
+    session['oidc_flow'] = {
+        'state': auth_request.state,
+        'nonce': auth_request.nonce,
+        'code_verifier': auth_request.code_verifier,
+        'created_at': auth_request.created_at,
+    }
+    return redirect(auth_request.authorization_url, code=302)
+
+
+def oidc_callback():
+    if not RUNTIME_CONFIG.oidc_enabled:
+        return ('Единый вход (SSO) отключён.', 404)
+    oidc_client = get_oidc_client()
+    if oidc_client is None:
+        return ('Единый вход (SSO) не настроен.', 404)
+    flow = session.pop('oidc_flow', None)
+    if request.args.get('error'):
+        log_action('auth.oidc_login_failed', 'auth', 'oidc', 'reason=idp_error')
+        flash('Вход через службу единого входа отменён или завершился ошибкой.', 'error')
+        return redirect(url_for('login'), code=303)
+    if not isinstance(flow, dict):
+        log_action('auth.oidc_login_failed', 'auth', 'oidc', 'reason=missing_flow')
+        flash('Сессия единого входа устарела. Повторите попытку.', 'error')
+        return redirect(url_for('login'), code=303)
+    expected_state = str(flow.get('state') or '')
+    actual_state = str(request.args.get('state') or '')
+    nonce = str(flow.get('nonce') or '')
+    code_verifier = str(flow.get('code_verifier') or '')
+    try:
+        created_at = float(flow.get('created_at') or 0.0)
+    except (TypeError, ValueError):
+        created_at = 0.0
+    if (
+        not expected_state
+        or not actual_state
+        or not hmac.compare_digest(expected_state, actual_state)
+    ):
+        log_action('auth.oidc_login_failed', 'auth', 'oidc', 'reason=invalid_state')
+        flash('Не удалось подтвердить состояние запроса входа.', 'error')
+        return redirect(url_for('login'), code=303)
+    if created_at <= 0.0 or (time() - created_at) > RUNTIME_CONFIG.oidc_flow_ttl_seconds:
+        log_action('auth.oidc_login_failed', 'auth', 'oidc', 'reason=expired_flow')
+        flash('Срок ожидания ответа от службы единого входа истёк.', 'error')
+        return redirect(url_for('login'), code=303)
+    code = str(request.args.get('code') or '')
+    try:
+        claims = oidc_client.exchange_code_and_validate(
+            code=code,
+            code_verifier=code_verifier,
+            expected_nonce=nonce,
+        )
+    except OidcUnavailableError:
+        log_action('auth.oidc_login_failed', 'auth', 'oidc', 'reason=idp_unavailable')
+        flash('Служба единого входа временно недоступна. Попробуйте позже.', 'error')
+        return redirect(url_for('login'), code=303)
+    except OidcTokenError:
+        log_action('auth.oidc_login_failed', 'auth', 'oidc', 'reason=invalid_token')
+        flash('Не удалось проверить ответ службы единого входа.', 'error')
+        return redirect(url_for('login'), code=303)
+
+    with sqlite3.connect(DB_PATH) as conn:
+        match = find_user_by_oidc_identity(conn, claims.issuer, claims.subject)
+        if match is None:
+            log_action(
+                'auth.oidc_unlinked_subject',
+                'oidc_identity',
+                claims.subject,
+                f'issuer={claims.issuer}',
+                conn,
+            )
+            flash(
+                'Учётная запись единого входа не привязана к пользователю Manticore. '
+                'Обратитесь к администратору.',
+                'error',
+            )
+            return redirect(url_for('login'), code=303)
+        if match.approved != 1 or match.is_active != 1:
+            log_action(
+                'auth.oidc_login_denied',
+                'user',
+                match.username,
+                f'approved={match.approved}; is_active={match.is_active}',
+                conn,
+            )
+            flash('Доступ для этой учётной записи не активен.', 'error')
+            return redirect(url_for('login'), code=303)
+        touch_oidc_identity_login(conn, match.identity_id, claims.preferred_username)
+        log_action(
+            'auth.oidc_login_success',
+            'user',
+            match.username,
+            f'issuer={claims.issuer}; identity_id={match.identity_id}',
+            conn,
+        )
+    session.clear()
+    session['user'] = match.username
+    session['user_id'] = match.user_id
+    session['role'] = match.role
+    session['session_version'] = match.session_version
+    session['auth_method'] = 'oidc'
+    session['oidc_identity_id'] = match.identity_id
+    session['must_change_password'] = False
+    return redirect(url_for('index'), code=303)
+
+
+def oidc_backchannel_logout():
+    if not RUNTIME_CONFIG.oidc_enabled or not RUNTIME_CONFIG.oidc_backchannel_logout_enabled:
+        return ('', 404)
+    oidc_client = get_oidc_client()
+    if oidc_client is None:
+        return ('', 404)
+    logout_token = (request.form.get('logout_token') or '').strip()
+    if not logout_token:
+        log_action('auth.oidc_backchannel_logout_rejected', 'auth', 'oidc', 'reason=missing_token')
+        response = app.response_class('Missing logout_token', status=400)
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+    try:
+        logout_claims = oidc_client.validate_logout_token(logout_token)
+    except OidcError:
+        log_action('auth.oidc_backchannel_logout_rejected', 'auth', 'oidc', 'reason=invalid_token')
+        response = app.response_class('Invalid logout_token', status=400)
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+    with sqlite3.connect(DB_PATH) as conn:
+        user_id = bump_session_version_by_oidc_subject(
+            conn, logout_claims.issuer, logout_claims.subject
+        )
+        log_action(
+            'auth.oidc_backchannel_logout',
+            'oidc_identity',
+            logout_claims.subject,
+            f'issuer={logout_claims.issuer}; revoked_user_id={user_id or ""}',
+            conn,
+        )
+    response = app.response_class('', status=200)
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+def emergency_login():
+    if not RUNTIME_CONFIG.break_glass_enabled:
+        return ('Аварийный вход отключён.', 404)
+    username = ''
+    if request.method == 'POST':
+        username = (request.form.get('username') or '').strip()
+        password = request.form.get('password') or ''
+        lockout_seconds = get_login_lockout(username)
+        if lockout_seconds:
+            lockout_minutes = max(1, (lockout_seconds + 59) // 60)
+            flash(f'Слишком много попыток входа. Попробуйте через {lockout_minutes} мин.', 'error')
+            return render_template('emergency_login.html', username=username), 429
+        allowed_users = set(RUNTIME_CONFIG.break_glass_allowed_users)
+        if not username or username not in allowed_users or len(password) < BREAK_GLASS_MIN_PASSWORD_LENGTH:
+            record_login_failure(username or 'break-glass')
+            log_action('auth.break_glass_login_failed', 'user', username, 'reason=policy_denied')
+            flash('Аварийный вход отклонён.', 'error')
+            return render_template('emergency_login.html', username=username), 403
+        with sqlite3.connect(DB_PATH) as conn:
+            row = conn.execute(
+                '''
+                SELECT id, password, role, approved, is_active, session_version
+                FROM users
+                WHERE username=?
+                ''',
+                (username,),
+            ).fetchone()
+            if (
+                not row
+                or row[2] != 'admin'
+                or int(row[3] or 0) != 1
+                or int(row[4] if row[4] is not None else 1) != 1
+                or not verify_user_password(row[1], password)
+            ):
+                record_login_failure(username)
+                log_action(
+                    'auth.break_glass_login_failed',
+                    'user',
+                    username,
+                    'reason=invalid_credentials',
+                    conn,
+                )
+                flash('Аварийный вход отклонён.', 'error')
+                return render_template('emergency_login.html', username=username), 403
+            clear_login_failures(username)
+            log_action('auth.break_glass_login', 'user', username, 'mode=emergency', conn)
+        session.clear()
+        session['user'] = username
+        session['user_id'] = int(row[0])
+        session['role'] = 'admin'
+        session['session_version'] = int(row[5] if row[5] is not None else 1)
+        session['auth_method'] = 'break_glass'
+        session['break_glass'] = True
+        session['must_change_password'] = False
+        return redirect(url_for('index'), code=303)
+    return render_template('emergency_login.html', username=username)
 
 @login_required
 @role_required('admin')
@@ -9835,6 +10196,8 @@ def edit_abiturient(login):
     return render_template('edit_abiturient.html', email_warning=None, **edit_context)
 
 def register():
+    if RUNTIME_CONFIG.auth_mode == 'oidc_required':
+        return ('Самостоятельная регистрация отключена в режиме единого входа (SSO).', 403)
     if request.method == 'POST':
         username = (request.form.get('username') or '').strip()
         password = (request.form.get('password') or '').strip()
@@ -9875,11 +10238,15 @@ def admin_panel():
 @admin_required
 def administration_tools():
     with sqlite3.connect(DB_PATH) as conn:
-        cur = conn.execute('SELECT id, username, role, approved FROM users')
+        cur = conn.execute(
+            'SELECT id, username, role, approved, COALESCE(is_active, 1) FROM users'
+        )
         all_users = cur.fetchall()
+        oidc_counts = list_oidc_binding_counts(conn)
     return render_template(
         'admin_panel.html',
         all_users=all_users,
+        oidc_counts=oidc_counts,
         app_update_enabled=APP_UPDATE_ENABLED,
         app_update_status=get_app_update_status(),
         desktop_release_approval=desktop_releases.load_approval(app.config['UPLOAD_FOLDER']),
@@ -10281,6 +10648,7 @@ def delete_user():
     user_id = request.form.get('user_id')
     backup_path = create_database_backup('before_delete_user')
     with sqlite3.connect(DB_PATH) as conn:
+        conn.execute('DELETE FROM oidc_identities WHERE user_id=?', (user_id,))
         conn.execute('DELETE FROM users WHERE id=?', (user_id,))
         log_action(
             'user_deleted',
@@ -10294,44 +10662,164 @@ def delete_user():
 @admin_required
 def edit_user(user_id):
     with sqlite3.connect(DB_PATH) as conn:
-        cur = conn.execute('SELECT id, username, role, approved FROM users WHERE id=?', (user_id,))
+        cur = conn.execute(
+            'SELECT id, username, role, approved, COALESCE(is_active, 1), COALESCE(session_version, 1) FROM users WHERE id=?',
+            (user_id,),
+        )
         user = cur.fetchone()
         if not user:
             flash('Пользователь не найден')
             return redirect(url_for('admin_panel'))
+        identities = list_user_oidc_identities(conn, user_id)
+        default_issuer = RUNTIME_CONFIG.oidc_issuer or ''
         if request.method == 'POST':
             username = (request.form.get('username') or '').strip()
             password = (request.form.get('password') or '').strip()
             role = request.form.get('role')
             approved = int(request.form.get('approved', 0))
+            is_active = 1 if str(request.form.get('is_active', user[4])).strip() == '1' else 0
             if role not in ROLE_LABELS:
                 role = 'viewer'
             if not username:
                 flash('Логин не может быть пустым')
-                return render_template('edit_user.html', user=user)
+                return render_template(
+                    'edit_user.html',
+                    user=user,
+                    oidc_identities=identities,
+                    default_oidc_issuer=default_issuer,
+                )
             duplicate = conn.execute(
                 'SELECT 1 FROM users WHERE username=? AND id<>?',
                 (username, user_id)
             ).fetchone()
             if duplicate:
                 flash('Пользователь с таким логином уже существует')
-                return render_template('edit_user.html', user=user)
+                return render_template(
+                    'edit_user.html',
+                    user=user,
+                    oidc_identities=identities,
+                    default_oidc_issuer=default_issuer,
+                )
+            revoke = (is_active == 0 and int(user[4]) == 1) or (approved == 0 and int(user[3]) == 1)
             if password:
                 if len(password) < MIN_PASSWORD_LENGTH:
                     flash(f'Новый пароль должен быть не короче {MIN_PASSWORD_LENGTH} символов')
-                    return render_template('edit_user.html', user=user)
+                    return render_template(
+                        'edit_user.html',
+                        user=user,
+                        oidc_identities=identities,
+                        default_oidc_issuer=default_issuer,
+                    )
                 conn.execute(
-                    'UPDATE users SET username=?, password=?, role=?, approved=? WHERE id=?',
-                    (username, hash_user_password(password), role, approved, user_id)
+                    '''
+                    UPDATE users
+                    SET username=?, password=?, role=?, approved=?, is_active=?,
+                        session_version=COALESCE(session_version, 1) + 1
+                    WHERE id=?
+                    ''',
+                    (username, hash_user_password(password), role, approved, is_active, user_id)
                 )
             else:
                 conn.execute(
-                    'UPDATE users SET username=?, role=?, approved=? WHERE id=?',
-                    (username, role, approved, user_id)
+                    'UPDATE users SET username=?, role=?, approved=?, is_active=? WHERE id=?',
+                    (username, role, approved, is_active, user_id)
                 )
-            log_action('user_updated', 'user', user_id, f"username={username}; role={role}; approved={approved}", conn)
+                if revoke:
+                    bump_user_session_version(conn, user_id)
+            log_action(
+                'user_updated',
+                'user',
+                user_id,
+                f"username={username}; role={role}; approved={approved}; is_active={is_active}",
+                conn,
+            )
             return redirect(url_for('admin_panel'))
-    return render_template('edit_user.html', user=user)
+    return render_template(
+        'edit_user.html',
+        user=user,
+        oidc_identities=identities,
+        default_oidc_issuer=default_issuer,
+    )
+
+
+@admin_required
+def link_user_oidc(user_id):
+    issuer = (request.form.get('issuer') or RUNTIME_CONFIG.oidc_issuer or '').strip()
+    subject = (request.form.get('subject') or '').strip()
+    preferred_username = (request.form.get('preferred_username') or '').strip() or None
+    with sqlite3.connect(DB_PATH) as conn:
+        user = conn.execute('SELECT id, username FROM users WHERE id=?', (user_id,)).fetchone()
+        if not user:
+            flash('Пользователь не найден.', 'error')
+            return redirect(url_for('admin_panel'))
+        try:
+            identity_id = link_oidc_identity(
+                conn,
+                user_id=user_id,
+                issuer=issuer,
+                subject=subject,
+                preferred_username=preferred_username,
+                linked_by=session.get('user', ''),
+            )
+            log_action(
+                'auth.oidc_identity_linked',
+                'user',
+                user[1],
+                f'identity_id={identity_id}; issuer={issuer}; subject={subject}',
+                conn,
+            )
+            flash('Привязка единого входа (SSO) добавлена.', 'success')
+        except (OidcIdentityConflictError, ValueError) as exc:
+            flash(str(exc), 'error')
+    return redirect(url_for('edit_user', user_id=user_id), code=303)
+
+
+@admin_required
+def unlink_user_oidc(user_id):
+    raw_identity_id = request.form.get('identity_id') or ''
+    try:
+        identity_id = int(raw_identity_id)
+    except ValueError:
+        flash('Некорректный идентификатор привязки.', 'error')
+        return redirect(url_for('edit_user', user_id=user_id), code=303)
+    with sqlite3.connect(DB_PATH) as conn:
+        user = conn.execute('SELECT id, username FROM users WHERE id=?', (user_id,)).fetchone()
+        if not user:
+            flash('Пользователь не найден.', 'error')
+            return redirect(url_for('admin_panel'))
+        removed = unlink_oidc_identity(conn, user_id=user_id, identity_id=identity_id)
+        if removed is None:
+            flash('Привязка SSO не найдена.', 'error')
+        else:
+            log_action(
+                'auth.oidc_identity_unlinked',
+                'user',
+                user[1],
+                f'identity_id={removed.id}; issuer={removed.issuer}; subject={removed.subject}',
+                conn,
+            )
+            flash('Привязка SSO удалена, активные сессии пользователя завершены.', 'success')
+    return redirect(url_for('edit_user', user_id=user_id), code=303)
+
+
+@admin_required
+def revoke_user_sessions(user_id):
+    with sqlite3.connect(DB_PATH) as conn:
+        user = conn.execute('SELECT id, username FROM users WHERE id=?', (user_id,)).fetchone()
+        if not user:
+            flash('Пользователь не найден.', 'error')
+            return redirect(url_for('admin_panel'))
+        new_version = bump_user_session_version(conn, user_id)
+        log_action(
+            'auth.user_sessions_revoked',
+            'user',
+            user[1],
+            f'session_version={new_version}',
+            conn,
+        )
+        flash('Все активные сессии пользователя завершены.', 'success')
+    return redirect(url_for('edit_user', user_id=user_id), code=303)
+
 
 @admin_required
 def add_user():
@@ -10341,22 +10829,53 @@ def add_user():
         fio = (request.form.get('fio') or '').strip()
         position = (request.form.get('position') or '').strip()
         role = request.form.get('role')
+        oidc_subject = (request.form.get('oidc_subject') or '').strip()
+        oidc_issuer = (request.form.get('oidc_issuer') or RUNTIME_CONFIG.oidc_issuer or '').strip()
         if role not in ROLE_LABELS:
             role = 'viewer'
         approved = int(request.form.get('approved', 1))
-        if not username or len(password) < MIN_PASSWORD_LENGTH:
+        oidc_only = not password and (RUNTIME_CONFIG.oidc_enabled or bool(oidc_subject))
+        if not username or (not oidc_only and len(password) < MIN_PASSWORD_LENGTH):
             flash(f'Логин обязателен, пароль должен быть не короче {MIN_PASSWORD_LENGTH} символов')
             return render_template('add_user.html')
+        password_value = OIDC_ONLY_PASSWORD_MARKER if oidc_only else hash_user_password(password)
         with sqlite3.connect(DB_PATH) as conn:
             cur = conn.execute('SELECT 1 FROM users WHERE username=?', (username,))
             if cur.fetchone():
                 flash('Пользователь с таким логином уже существует')
                 return render_template('add_user.html')
-            conn.execute(
-                'INSERT INTO users (username, password, fio, position, role, approved) VALUES (?, ?, ?, ?, ?, ?)',
-                (username, hash_user_password(password), fio, position, role, approved)
+            try:
+                cursor = conn.execute(
+                    'INSERT INTO users (username, password, fio, position, role, approved, is_active, session_version) VALUES (?, ?, ?, ?, ?, ?, 1, 1)',
+                    (username, password_value, fio, position, role, approved)
+                )
+                new_user_id = int(cursor.lastrowid or 0)
+                if oidc_subject:
+                    link_oidc_identity(
+                        conn,
+                        user_id=new_user_id,
+                        issuer=oidc_issuer,
+                        subject=oidc_subject,
+                        preferred_username=None,
+                        linked_by=session.get('user', ''),
+                    )
+                    log_action(
+                        'auth.oidc_identity_linked',
+                        'user',
+                        username,
+                        f'issuer={oidc_issuer}; subject={oidc_subject}',
+                        conn,
+                    )
+            except (OidcIdentityConflictError, ValueError) as exc:
+                flash(str(exc), 'error')
+                return render_template('add_user.html')
+            log_action(
+                'user_created',
+                'user',
+                username,
+                f"role={role}; approved={approved}; oidc_only={oidc_only}",
+                conn,
             )
-            log_action('user_created', 'user', username, f"role={role}; approved={approved}", conn)
         flash('Пользователь успешно добавлен!')
         return redirect(url_for('admin_panel'))
     return render_template('add_user.html')

@@ -117,7 +117,12 @@
                 </a>
             </li>
             <li class="sidebar-meta"><span>Manticore {{ app_version }}</span></li>
-            <li><a href="{{ url_for('logout') }}"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H5v14h5M14 8l4 4-4 4M8 12h10"></path></svg><span>Выйти</span></a></li>
+            <li>
+                <form method="post" action="{{ url_for('logout') }}" class="nav-logout-form">
+                    {% include "_csrf_field.html" %}
+                    <button type="submit" class="nav-logout-btn"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H5v14h5M14 8l4 4-4 4M8 12h10"></path></svg><span>Выйти</span></button>
+                </form>
+            </li>
         </ul>
         {% set page_titles = {
             'index': 'Главная', 'abiturients': 'Абитуриенты', 'students': 'Студенты',
@@ -151,7 +156,10 @@
                         {% if can_administer %}<a href="{{ url_for('management', _anchor='administration') }}">Администрирование</a>{% endif %}
                         <a href="{{ url_for('management', _anchor='settings') }}">Настройки</a>
                         <a href="{{ url_for('management', _anchor='about') }}">О программе</a>
-                        <a href="{{ url_for('logout') }}">Выйти</a>
+                        <form method="post" action="{{ url_for('logout') }}" class="user-menu-logout-form">
+                            {% include "_csrf_field.html" %}
+                            <button type="submit" class="user-menu-logout-btn">Выйти</button>
+                        </form>
                     </nav>
                 </details>
             </div>
@@ -180,6 +188,11 @@
         </div>
         {% endif %}
         <main class="app-content" id="main-content">
+        {% if break_glass_session %}
+            <div class="flash-message warning break-glass-banner" role="alert">
+                Активна аварийная сессия Break-Glass. Все действия фиксируются в журнале аудита.
+            </div>
+        {% endif %}
         {% if current_endpoint != 'login' %}
             {% with messages = get_flashed_messages(with_categories=true) %}
               {% if messages %}

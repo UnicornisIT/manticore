@@ -19,6 +19,9 @@ class DatabaseMigrationRegistryTests(unittest.TestCase):
         def compatibility_migration(conn):
             events.append("compatibility")
             conn.execute("CREATE TABLE legacy_data (value TEXT)")
+            conn.execute(
+                "CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE)"
+            )
 
         apply_schema_migrations(connection, 5, compatibility_migration)
 
@@ -28,11 +31,22 @@ class DatabaseMigrationRegistryTests(unittest.TestCase):
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_version'"
             ).fetchone()
         )
+        self.assertIsNotNone(
+            connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='oidc_identities'"
+            ).fetchone()
+        )
+        user_columns = {row[1] for row in connection.execute("PRAGMA table_info(users)")}
+        self.assertIn("is_active", user_columns)
+        self.assertIn("session_version", user_columns)
         self.assertEqual(
             connection.execute(
                 "SELECT version, name FROM schema_version ORDER BY version"
             ).fetchall(),
-            [(6, "create_schema_version_ledger")],
+            [
+                (6, "create_schema_version_ledger"),
+                (7, "add_oidc_identities_and_user_session_controls"),
+            ],
         )
         connection.close()
 
